@@ -14,11 +14,15 @@ Estas directivas son obligatorias en toda sesión (incluso tras reinicio de cach
    - Reportar siempre el hash del commit subido.
 
 3. **Adelantamiento continuo de versiones (SemVer)**
-   - Partir desde `v2.0.0` en adelante (`2.0.1`, `2.0.2`, etc.). Nunca reutilizar una versión igual o menor al último tag publicado en GitHub.
+   - Partir desde `v2.0.0` en adelante. Nunca reutilizar una versión igual o menor al último tag publicado en GitHub:
+     - **Reparaciones / bugfixes (`PATCH`):** `2.0.1`, `2.0.2`, `2.0.3`...
+     - **Cambios significativos / nuevas funciones (`MINOR`):** `2.1.0`, `2.2.0`...
+     - **Rediseño total / cambio mayor (`MAJOR`):** `3.0.0`...
    - Cada cambio de versión debe aplicarse de forma sincronizada en los tres archivos a la vez:
      - `package.json`
      - `src-tauri/Cargo.toml`
      - `src-tauri/tauri.conf.json`
+     - (y `src/version.ts` en el frontend)
 
 4. **Control de lanzamientos (Tags y GitHub Actions)**
    - Los commits normales se suben a la rama en cada prompt para respaldar el avance.

@@ -21,7 +21,9 @@ import { FooterBar } from "./components/FooterBar";
 import { ActiveDownloadPanel } from "./components/ActiveDownloadPanel";
 import { LastDownloadCard } from "./components/LastDownloadCard";
 import { UpdateToast, UpdateToastState } from "./components/UpdateToast";
+import { WhatsNewModal } from "./components/WhatsNewModal";
 import { detectPlatform } from "./utils/platform";
+import { APP_VERSION } from "./version";
 
 interface QueueItem {
   index: number;
@@ -74,6 +76,7 @@ function App() {
   const [updatingEngines, setUpdatingEngines] = useState(false);
   const [showNotification, setShowNotification] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(false);
   const [versions, setVersions] = useState({ yt_dlp: "Cargando...", ffmpeg: "Cargando..." });
   const [currentItem, setCurrentItem] = useState<string | null>(null);
   const [totalItems, setTotalItems] = useState<string | null>(null);
@@ -83,6 +86,31 @@ function App() {
     phase: "searching",
     message: "",
   });
+
+  useEffect(() => {
+    const lastSeen = localStorage.getItem('vplus_last_seen_version');
+    if (lastSeen && lastSeen !== APP_VERSION) {
+      setShowWhatsNew(true);
+    }
+    localStorage.setItem('vplus_last_seen_version', APP_VERSION);
+
+    const startupTimer = setTimeout(async () => {
+      try {
+        const update = await check();
+        if (update) {
+          setUpdateToast({
+            visible: true,
+            phase: "available",
+            message: `Actualización nueva disponible: v${update.version}`,
+          });
+        }
+      } catch {
+        // Silencioso al iniciar si no hay conexión o repo privado
+      }
+    }, 2000);
+
+    return () => clearTimeout(startupTimer);
+  }, []);
 
   useEffect(() => {
     if (!showNotification) return;
@@ -210,7 +238,7 @@ function App() {
   useEffect(() => { if (destFolder) localStorage.setItem('vplus_destFolder', destFolder); }, [destFolder]);
 
   const handleUpdateApp = async () => {
-    const currentVersion = "v2.0.0";
+    const currentVersion = `v${APP_VERSION}`;
     const formatUpdaterError = (err: unknown): string => {
       const msg = String(err || "").toLowerCase();
       if (msg.includes("signature") || msg.includes("pubkey") || msg.includes("verify") || msg.includes("minisign")) {
@@ -681,7 +709,10 @@ function App() {
       <UpdateToast
         state={updateToast}
         onClose={() => setUpdateToast((prev) => ({ ...prev, visible: false }))}
+        onAction={handleUpdateApp}
       />
+
+      <WhatsNewModal open={showWhatsNew} onClose={() => setShowWhatsNew(false)} />
 
       <AboutModal open={showAbout} onClose={() => setShowAbout(false)} versions={versions} />
 
@@ -981,15 +1012,6 @@ function App() {
               <Download size={20} className={downloading ? "animate-pulse" : ""} />
               {downloading ? "DESCARGANDO..." : "INICIAR DESCARGA"}
             </button>
-            {downloading && (
-              <button
-                onClick={handleCancelDownload}
-                className="vp-btn px-5 py-3.5 bg-red-950 hover:bg-red-900 text-red-200 border border-red-800 rounded-2xl font-bold text-sm shrink-0"
-                title="Cancelar descarga inmediatamente"
-              >
-                <X size={18} /> Cancelar
-              </button>
-            )}
           </div>
 
           {/* Playlist Queue Card */}

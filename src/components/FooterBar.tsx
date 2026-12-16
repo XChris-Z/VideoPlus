@@ -1,3 +1,5 @@
+import { APP_VERSION } from "../version";
+
 interface FooterBarProps {
   engineStatus: string;
 }
@@ -26,7 +28,7 @@ export function FooterBar({ engineStatus }: FooterBarProps) {
 
       <div className="flex items-center gap-3 shrink-0 text-zinc-500 font-medium">
         <span className="font-mono text-zinc-400 bg-[#18181d] border border-[#27272f] px-2 py-0.5 rounded text-[11px]">
-          v2.0.0
+          v{APP_VERSION}
         </span>
         <span>
           Desarrollado por <span className="text-violet-400 font-semibold">XChris-Z</span>

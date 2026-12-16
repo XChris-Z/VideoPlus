@@ -387,9 +387,17 @@ async fn start_download(
 
             // Aislamiento total de fragmentos temporales:
             // Todos los .part, .part-FragXXXX y .ytdl van a la carpeta temp de AppData y NO a la carpeta del usuario
-            cmd.arg("-P").arg(format!("home:{}", dest_folder));
+            let clean_dest = dest_folder.trim().trim_end_matches(|c| c == '\\' || c == '/');
+            let dest_arg = if clean_dest.ends_with(':') {
+                format!("{}\\", clean_dest)
+            } else {
+                clean_dest.to_string()
+            };
+            cmd.arg("-P").arg(format!("home:{}", dest_arg));
             cmd.arg("-P").arg(format!("temp:{}", temp_dir.display()));
             cmd.arg("--no-keep-fragments");
+            cmd.arg("--windows-filenames");
+            cmd.arg("--trim-filenames").arg("180");
 
             // 4 conexiones concurrentes es el balance óptimo: descarga ultra rápida sin colapsar el disco ni saturar el PC
             cmd.arg("-N").arg("4")

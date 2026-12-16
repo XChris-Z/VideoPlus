@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Download, Info, ShieldCheck, Sparkles, X, Zap } from "lucide-react";
 import { EngineVersions } from "../types";
+import { APP_VERSION } from "../version";
 
 interface AboutModalProps {
   open: boolean;
@@ -48,7 +49,7 @@ export function AboutModal({ open, onClose, versions }: AboutModalProps) {
                 </div>
                 <div>
                   <h3 className="font-bold text-zinc-100 text-base">VideoPlus</h3>
-                  <p className="text-xs text-zinc-400 font-mono">v2.0.0</p>
+                  <p className="text-xs text-zinc-400 font-mono">v{APP_VERSION}</p>
                 </div>
               </div>
 

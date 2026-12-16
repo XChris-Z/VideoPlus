@@ -11,9 +11,10 @@ export interface UpdateToastState {
 interface UpdateToastProps {
   state: UpdateToastState;
   onClose: () => void;
+  onAction?: () => void;
 }
 
-export function UpdateToast({ state, onClose }: UpdateToastProps) {
+export function UpdateToast({ state, onClose, onAction }: UpdateToastProps) {
   const borderClass =
     state.phase === "error"
       ? "border-red-700"
@@ -53,7 +54,16 @@ export function UpdateToast({ state, onClose }: UpdateToastProps) {
                 <span className="text-xs font-semibold text-zinc-100 leading-snug">
                   {state.message}
                 </span>
-                {state.phase === "downloading" && typeof state.progress === "number" && (
+                {state.phase === "available" && onAction && (
+            <button
+              onClick={onAction}
+              className="vp-btn vp-btn-primary w-full py-1.5 text-xs"
+            >
+              Actualizar ahora
+            </button>
+          )}
+
+          {state.phase === "downloading" && typeof state.progress === "number" && (
                   <span className="text-[11px] font-mono text-violet-300 tabular-nums mt-0.5">
                     {state.progress.toFixed(0)}% descargado
                   </span>
@@ -69,6 +79,15 @@ export function UpdateToast({ state, onClose }: UpdateToastProps) {
               <X size={14} />
             </button>
           </div>
+
+          {state.phase === "available" && onAction && (
+            <button
+              onClick={onAction}
+              className="vp-btn vp-btn-primary w-full py-1.5 text-xs"
+            >
+              Actualizar ahora
+            </button>
+          )}
 
           {state.phase === "downloading" && typeof state.progress === "number" && (
             <div className="h-1.5 w-full bg-[#09090b] rounded-full overflow-hidden border border-[#27272f]">
