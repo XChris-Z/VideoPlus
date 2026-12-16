@@ -11,43 +11,35 @@ interface LastDownloadCardProps {
 export function LastDownloadCard({ lastDownload }: LastDownloadCardProps) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex items-center justify-between p-3 bg-[#111115] border border-emerald-800 rounded-2xl hover:border-emerald-600 transition-colors w-full min-w-0"
+      className="flex items-center justify-between p-3 bg-[#121216] border border-[#164E3B] rounded-[14px] hover:border-[#10B981] transition-colors w-full min-w-0 gap-2.5"
     >
-      <div className="flex items-center gap-3 overflow-hidden pr-2 min-w-0 flex-1">
-        <div className="w-9 h-9 rounded-xl bg-emerald-950 border border-emerald-800 flex items-center justify-center shrink-0">
-          <CheckCircle2 size={18} className="text-emerald-400" />
+      <div className="flex items-center gap-2.5 overflow-hidden min-w-0 flex-1">
+        <div className="w-8 h-8 rounded-lg bg-[#0D261F] border border-[#164E3B] flex items-center justify-center shrink-0">
+          <CheckCircle2 size={16} className="text-[#10B981]" />
         </div>
         <div className="flex flex-col min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">
-              Último video descargado
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[10px] font-bold text-[#10B981] uppercase tracking-wider">
+              Último descargado
             </span>
             {lastDownload.size && lastDownload.size !== "0 MB" && lastDownload.size !== "Completado" && (
-              <span className="text-[11px] font-mono bg-[#18181d] text-violet-300 px-1.5 py-0.5 rounded font-semibold border border-[#27272f] tabular-nums">
+              <span className="text-[10px] font-mono bg-[#18181F] text-[#A855F7] px-1.5 py-0.5 rounded font-semibold border border-[#272732] tabular-nums">
                 {lastDownload.size}
-              </span>
-            )}
-            <span className="bg-[#18181d] px-1.5 py-0.5 rounded text-zinc-300 text-[10px] font-mono font-semibold border border-[#27272f]">
-              {lastDownload.format?.toUpperCase()}
-            </span>
-            {lastDownload.quality && (
-              <span className="bg-[#18181d] px-1.5 py-0.5 rounded text-sky-300 text-[10px] font-mono border border-[#27272f]">
-                {lastDownload.quality}
               </span>
             )}
           </div>
 
           <span
-            className="text-xs md:text-sm font-semibold text-zinc-100 truncate mt-0.5 select-text"
+            className="text-xs font-semibold text-white truncate mt-0.5 select-text"
             title={lastDownload.title}
           >
             {lastDownload.title}
           </span>
 
           <span
-            className="text-[11px] font-mono text-zinc-500 truncate mt-0.5"
+            className="text-[10px] font-mono text-[#A1A1AA] truncate"
             title={lastDownload.url}
           >
             {lastDownload.url}
@@ -63,10 +55,10 @@ export function LastDownloadCard({ lastDownload }: LastDownloadCardProps) {
             });
           }
         }}
-        className="vp-btn vp-btn-secondary px-3 py-1.5 text-xs shrink-0 ml-2"
+        className="vp-btn vp-btn-secondary px-2.5 py-1.5 text-[11px] shrink-0"
         title="Abrir carpeta de destino"
       >
-        <Folder size={14} className="text-emerald-400" /> Abrir Carpeta
+        <Folder size={13} className="text-[#10B981]" /> Abrir
       </button>
     </motion.div>
   );

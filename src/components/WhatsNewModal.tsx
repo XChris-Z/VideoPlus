@@ -24,16 +24,16 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.18 }}
-            className="bg-[#111115] border border-[#27272f] rounded-2xl w-full max-w-md flex flex-col overflow-hidden pointer-events-auto"
+            className="bg-[#121216] border border-[#22222A] rounded-[14px] w-full max-w-md flex flex-col overflow-hidden pointer-events-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#27272f] bg-[#18181d]">
-              <h2 className="font-semibold text-base flex items-center gap-2 text-zinc-100">
-                <Sparkles size={18} className="text-violet-400" /> Novedades en v{APP_VERSION}
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#22222A] bg-[#18181F]">
+              <h2 className="font-semibold text-base flex items-center gap-2 text-white">
+                <Sparkles size={18} className="text-[#A855F7]" /> ¿Qué hay de nuevo en v{APP_VERSION}?
               </h2>
               <button
                 onClick={onClose}
-                className="vp-btn vp-btn-secondary p-1.5 rounded-lg text-zinc-400 hover:text-white"
+                className="vp-btn vp-btn-secondary p-1.5 rounded-lg text-[#A1A1AA] hover:text-white"
                 title="Cerrar"
               >
                 <X size={16} />
@@ -41,17 +41,17 @@ export function WhatsNewModal({ open, onClose }: WhatsNewModalProps) {
             </div>
 
             <div className="p-5 flex flex-col gap-3">
-              <p className="text-xs text-zinc-400">
-                VideoPlus se actualizó correctamente. Estos son los cambios más recientes:
+              <p className="text-xs text-[#A1A1AA]">
+                VideoPlus se actualizó a la versión <span className="text-white font-mono font-semibold">v{APP_VERSION}</span>. Novedades incluidas:
               </p>
 
               <ul className="flex flex-col gap-2">
                 {WHATS_NEW_CHANGES.map((item, idx) => (
                   <li
                     key={idx}
-                    className="flex items-start gap-2.5 bg-[#09090b] border border-[#27272f] rounded-xl p-3 text-xs text-zinc-200 leading-relaxed"
+                    className="flex items-start gap-2.5 bg-[#0C0C0F] border border-[#272732] rounded-xl p-3 text-xs text-[#E4E4E7] leading-relaxed"
                   >
-                    <CheckCircle2 size={15} className="text-emerald-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 size={15} className="text-[#10B981] shrink-0 mt-0.5" />
                     <span>{item}</span>
                   </li>
                 ))}

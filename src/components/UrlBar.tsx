@@ -23,10 +23,10 @@ export function UrlBar({
 }: UrlBarProps) {
   return (
     <section
-      className={`bg-[#111115] px-3.5 py-2 rounded-2xl border border-[#27272f] flex items-center gap-2 transition-colors ${platform.focusBorderClass}`}
+      className={`bg-[#121216] px-3.5 py-2 rounded-[14px] border border-[#22222A] flex items-center gap-2 transition-colors ${platform.focusBorderClass}`}
     >
-      <div className="pl-1 pr-1.5 text-zinc-400 shrink-0">
-        <Film size={20} className="text-violet-400" />
+      <div className="pl-1 pr-1.5 text-[#A855F7] shrink-0">
+        <Film size={19} />
       </div>
 
       <input
@@ -34,7 +34,7 @@ export function UrlBar({
         value={url}
         onChange={onChange}
         placeholder="Pega la URL del video o playlist aquí (YouTube, X, TikTok, Instagram...)"
-        className="flex-1 bg-transparent border-none outline-none text-zinc-100 placeholder:text-zinc-500 py-2 text-sm md:text-base font-medium min-w-0"
+        className="flex-1 bg-transparent border-none outline-none text-[#E4E4E7] placeholder:text-[#A1A1AA] py-2 text-sm md:text-base font-medium min-w-0"
       />
 
       {url && platform.label && (
@@ -47,11 +47,11 @@ export function UrlBar({
 
       {url && (
         loadingInfo ? (
-          <div className="px-2.5 py-1 flex items-center gap-1.5 text-xs font-semibold text-violet-300 bg-violet-950 border border-violet-700 rounded-lg shrink-0">
+          <div className="px-2.5 py-1 flex items-center gap-1.5 text-xs font-semibold text-[#0EA5E9] bg-[#0B2233] border border-[#164E63] rounded-lg shrink-0">
             <Loader2 size={14} className="animate-spin" /> Analizando...
           </div>
         ) : (
-          <div className="px-2.5 py-1 flex items-center gap-1.5 text-xs font-semibold text-emerald-300 bg-emerald-950 border border-emerald-800 rounded-lg shrink-0">
+          <div className="px-2.5 py-1 flex items-center gap-1.5 text-xs font-semibold text-[#10B981] bg-[#0D261F] border border-[#164E3B] rounded-lg shrink-0">
             <CheckCircle2 size={14} /> Listo
           </div>
         )
@@ -72,9 +72,9 @@ export function UrlBar({
         onClick={onPaste}
         className={`vp-btn px-4 py-2 text-xs md:text-sm shrink-0 border ${
           pasteStatus === "pasted"
-            ? "bg-emerald-700 text-white border-emerald-600"
+            ? "bg-[#0D261F] text-[#10B981] border-[#164E3B]"
             : pasteStatus === "empty"
-            ? "bg-amber-700 text-white border-amber-600"
+            ? "bg-[#261013] text-[#EF4444] border-[#7F1D1D]"
             : "vp-btn-primary"
         }`}
         title="Pegar enlace del portapapeles"

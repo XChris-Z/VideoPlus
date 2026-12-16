@@ -278,6 +278,10 @@ async fn cancel_download(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn get_video_info(app: AppHandle, url: String, browser: String, playlist: Option<bool>) -> Result<serde_json::Value, String> {
+    let url = url.trim().to_string();
+    if url.is_empty() {
+        return Err("La URL está vacía.".to_string());
+    }
     let data_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     let yt_path = data_dir.join("yt-dlp.exe");
 
@@ -348,6 +352,13 @@ async fn start_download(
     playlist: bool,
     browser: String,
 ) -> Result<(), String> {
+    let url = url.trim().to_string();
+    if url.is_empty() {
+        return Err("Ingresa una URL válida antes de iniciar la descarga.".to_string());
+    }
+    if dest_folder.trim().is_empty() {
+        return Err("Selecciona una carpeta de destino válida.".to_string());
+    }
     let data_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     let yt_path = data_dir.join("yt-dlp.exe");
     let ffmpeg_path = data_dir.join("ffmpeg.exe");

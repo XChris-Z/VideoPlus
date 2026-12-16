@@ -9,7 +9,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Download, Settings,
   CheckCircle2, Folder, MonitorPlay,
-  Video, Music, Clock, Globe, X, AlertCircle, Info,
+  Video, Music, Clock, X, AlertCircle, Info,
   ListVideo, Loader2
 } from "lucide-react";
 import { downloadDir } from '@tauri-apps/api/path';
@@ -77,6 +77,7 @@ function App() {
   const [showNotification, setShowNotification] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
   const [versions, setVersions] = useState({ yt_dlp: "Cargando...", ffmpeg: "Cargando..." });
   const [currentItem, setCurrentItem] = useState<string | null>(null);
   const [totalItems, setTotalItems] = useState<string | null>(null);
@@ -98,6 +99,7 @@ function App() {
       try {
         const update = await check();
         if (update) {
+          setUpdateAvailable(true);
           setUpdateToast({
             visible: true,
             phase: "available",
@@ -726,61 +728,57 @@ function App() {
       {/* Header (Draggable for Tauri) */}
       <header
         data-tauri-drag-region
-        className="h-10 bg-[#111115] border-b border-[#27272f] flex items-center justify-between px-4 sticky top-0 z-50 shrink-0"
+        className="h-12 bg-[#121216] border-b border-[#22222A] flex items-center justify-between px-4 sticky top-0 z-50 shrink-0"
       >
-        <div className="flex items-center gap-2 pointer-events-none">
-          <span className="w-2.5 h-2.5 rounded-sm bg-violet-600" />
-          <span className="font-bold tracking-wider text-xs text-zinc-200 uppercase">VideoPlus</span>
+        <div className="flex items-center gap-3 pointer-events-none min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-[#8B2CF5] flex items-center justify-center shrink-0">
+            <Download size={15} className="text-white" />
+          </div>
+          <div className="flex items-baseline gap-2.5 min-w-0">
+            <h1 className="font-extrabold tracking-wider text-sm text-white uppercase shrink-0">
+              VIDEOPLUS
+            </h1>
+            <span className="hidden md:inline text-[11px] text-[#A1A1AA] truncate">
+              YouTube • Instagram • X/Twitter • TikTok • Playlists
+            </span>
+          </div>
         </div>
-        <button
-          onClick={handleShowAbout}
-          className="vp-btn vp-btn-secondary p-1.5 rounded-lg text-zinc-400 hover:text-white"
-          title="Información y Motores"
-        >
-          <Info size={16} />
-        </button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={handleUpdateEngines}
+            disabled={updatingEngines}
+            className="vp-btn vp-btn-secondary px-3 py-1.5 text-xs rounded-full"
+          >
+            {updatingEngines ? "Actualizando..." : "Actualizar Motor"}
+          </button>
+          <button
+            onClick={handleUpdateApp}
+            disabled={updatingApp}
+            className="vp-btn px-3 py-1.5 text-xs rounded-full bg-[#1E1033] hover:bg-[#2A1647] text-[#E4E4E7] border border-[#8B2CF5] relative"
+          >
+            {updateAvailable && (
+              <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" title="Nueva actualización disponible" />
+            )}
+            {updatingApp ? "Buscando..." : "Actualizar App"}
+          </button>
+          <button
+            onClick={() => setShowHistory(true)}
+            className="vp-btn vp-btn-secondary px-3 py-1.5 text-xs rounded-full"
+          >
+            <Clock size={13} /> Ver Historial
+          </button>
+          <button
+            onClick={handleShowAbout}
+            className="vp-btn vp-btn-secondary p-1.5 rounded-full text-[#A1A1AA] hover:text-white"
+            title="Información y Motores"
+          >
+            <Info size={15} />
+          </button>
+        </div>
       </header>
 
-      <main className="flex-1 min-h-0 overflow-y-auto px-6 lg:px-10 py-3.5 flex flex-col gap-3.5 max-w-[1440px] mx-auto w-full">
-
-        {/* TITLE & ACTIONS */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex flex-col gap-0.5">
-            <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white uppercase">
-              VideoPlus
-            </h1>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
-              <span>Descarga de</span>
-              <span className="flex items-center gap-1 text-zinc-300"><Globe size={13} /> YouTube,</span>
-              <span className="text-zinc-300">Instagram,</span>
-              <span className="text-zinc-300">X/Twitter,</span>
-              <span className="text-zinc-300">TikTok y más.</span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2 items-center">
-            <button
-              onClick={handleUpdateEngines}
-              disabled={updatingEngines}
-              className="vp-btn vp-btn-secondary px-3.5 py-2 text-xs"
-            >
-              {updatingEngines ? "Actualizando..." : "Actualizar Motor"}
-            </button>
-            <button
-              onClick={handleUpdateApp}
-              disabled={updatingApp}
-              className="vp-btn px-3.5 py-2 text-xs bg-[#1f1733] hover:bg-[#2b1f47] text-violet-200 border border-violet-700"
-            >
-              {updatingApp ? "Buscando..." : "Actualizar App"}
-            </button>
-            <button
-              onClick={() => setShowHistory(true)}
-              className="vp-btn vp-btn-secondary px-3.5 py-2 text-xs"
-            >
-              <Clock size={14} /> Ver Historial
-            </button>
-          </div>
-        </div>
+      <main className="flex-1 min-h-0 overflow-y-auto px-5 lg:px-8 py-3.5 flex flex-col gap-3.5 max-w-[1440px] mx-auto w-full">
 
         {/* URL Input Section */}
         <UrlBar
@@ -799,69 +797,98 @@ function App() {
           platform={platformTheme}
         />
 
-        {/* Main Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Bento Cockpit Grid (Left ~42% Media+Telemetry, Right ~58% Controls+CTA) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
 
-          {/* Preview Card */}
-          <section className="lg:col-span-5 vp-card overflow-hidden flex flex-col">
-            <div className="aspect-video min-h-[155px] max-h-[195px] bg-[#09090b] flex items-center justify-center relative overflow-hidden border-b border-[#27272f]">
-              {videoInfo?.thumbnail ? (
-                <img src={videoInfo.thumbnail} alt="Video thumbnail" className="w-full h-full object-cover" />
-              ) : (
-                <MonitorPlay size={44} className={loadingInfo ? "text-violet-500 animate-pulse" : "text-zinc-800"} />
-              )}
-              <div className="absolute bottom-2 right-2 bg-[#09090b] px-2 py-0.5 rounded-md text-xs text-zinc-200 font-mono flex items-center gap-1.5 border border-[#27272f]">
-                <Clock size={12} /> {videoInfo?.duration || "--:--"}
+          {/* Columna Izquierda: Preview + Telemetría */}
+          <div className="lg:col-span-5 flex flex-col gap-3.5 min-w-0">
+            <section className="vp-card overflow-hidden flex flex-col">
+              <div className="aspect-video min-h-[160px] max-h-[210px] bg-[#0C0C0F] flex items-center justify-center relative overflow-hidden border-b border-[#22222A]">
+                {videoInfo?.thumbnail ? (
+                  <img src={videoInfo.thumbnail} alt="Video thumbnail" className="w-full h-full object-cover" />
+                ) : (
+                  <MonitorPlay size={44} className={loadingInfo ? "text-[#8B2CF5] animate-pulse" : "text-[#272732]"} />
+                )}
+                <div className="absolute bottom-2 right-2 bg-[#09090B] px-2 py-0.5 rounded-md text-xs text-[#E4E4E7] font-mono flex items-center gap-1.5 border border-[#272732] tabular-nums">
+                  <Clock size={12} /> {videoInfo?.duration || "--:--"}
+                </div>
               </div>
-            </div>
-            <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-sm text-zinc-100 line-clamp-2 leading-snug">
+              <div className="p-3.5 flex flex-col gap-1.5">
+                <h3 className="font-bold text-sm text-white line-clamp-2 leading-snug">
                   {loadingInfo ? "Cargando información..." : (videoInfo?.title || "Esperando video...")}
                 </h3>
-                <div className="flex items-center justify-between mt-1.5">
-                  <p className="text-xs text-violet-400 font-semibold truncate pr-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-[#A855F7] font-semibold truncate">
                     {videoInfo?.uploader || "Autor / Canal"}
                   </p>
                   {history.some(h => h.url === url) && (
-                    <span className="text-[11px] bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-800 shrink-0 font-medium">
+                    <span className="text-[11px] bg-[#0D261F] text-[#10B981] px-2 py-0.5 rounded-full border border-[#164E3B] shrink-0 font-medium">
                       Ya descargado
                     </span>
                   )}
                 </div>
+                {infoError && (
+                  <div className="mt-1 text-xs text-[#FCA5A5] bg-[#261013] p-2 rounded-xl border border-[#7F1D1D] max-h-20 overflow-y-auto">
+                    <span className="font-semibold flex items-center gap-1.5 text-[#EF4444]"><AlertCircle size={13} /> Error de extracción:</span>
+                    <span className="font-mono mt-0.5 text-[11px] block">{infoError}</span>
+                  </div>
+                )}
               </div>
-              {infoError && (
-                <div className="text-xs text-red-300 bg-red-950 p-2 rounded-xl border border-red-800 max-h-20 overflow-y-auto">
-                  <span className="font-semibold flex items-center gap-1.5"><AlertCircle size={13} /> Error de extracción:</span>
-                  <span className="font-mono mt-0.5 opacity-90 text-[11px] block">{infoError}</span>
-                </div>
+            </section>
+
+            {/* Tarjeta de Estado / Telemetría (justo debajo del Preview) */}
+            <AnimatePresence>
+              {(downloading || downloadError) && (
+                <ActiveDownloadPanel
+                  downloading={downloading}
+                  downloadError={downloadError}
+                  progress={progress}
+                  stats={stats}
+                  title={videoInfo?.title || url}
+                  playlist={playlist}
+                  currentItem={currentItem}
+                  totalItems={totalItems}
+                  currentItemTitle={currentItemTitle}
+                  platform={platformTheme}
+                  onCancel={handleCancelDownload}
+                />
               )}
-            </div>
-          </section>
+            </AnimatePresence>
 
-          {/* Options Panel */}
-          <section className="lg:col-span-7 vp-card p-4 flex flex-col justify-between gap-3">
-            <div className="flex items-center gap-2 pb-2.5 border-b border-[#27272f]">
-              <Settings size={18} className="text-violet-400" />
-              <h2 className="font-bold text-sm text-zinc-100">Configuración de Descarga</h2>
+            {lastDownload && !downloading && !downloadError && (
+              <LastDownloadCard lastDownload={lastDownload} />
+            )}
+          </div>
+
+          {/* Columna Derecha: Panel de Control Modular + CTA */}
+          <section className="lg:col-span-7 vp-card p-4 flex flex-col justify-between gap-3.5">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#22222A]">
+              <div className="flex items-center gap-2">
+                <Settings size={17} className="text-[#A855F7]" />
+                <h2 className="font-bold text-sm text-white">Configuración de Descarga</h2>
+              </div>
+              <span className="text-[11px] font-mono text-[#A1A1AA] bg-[#0C0C0F] border border-[#272732] px-2 py-0.5 rounded-md">
+                yt-dlp + FFmpeg
+              </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* Sub-módulo 1: Formato y Calidad */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Formato</label>
-                <div className="flex bg-[#09090b] rounded-xl p-1 border border-[#27272f]">
+                <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">Formato</label>
+                <div className="flex bg-[#0C0C0F] rounded-[10px] p-1 border border-[#272732]">
                   <button
                     onClick={() => handleFormatChange('video')}
-                    className={`vp-btn flex-1 py-1.5 rounded-lg text-xs ${
-                      format === 'video' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    className={`vp-btn flex-1 py-2 rounded-lg text-xs ${
+                      format === 'video' ? 'bg-[#8B2CF5] text-white' : 'text-[#A1A1AA] hover:text-white'
                     }`}
                   >
                     <Video size={15} /> Video
                   </button>
                   <button
                     onClick={() => handleFormatChange('audio')}
-                    className={`vp-btn flex-1 py-1.5 rounded-lg text-xs ${
-                      format === 'audio' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    className={`vp-btn flex-1 py-2 rounded-lg text-xs ${
+                      format === 'audio' ? 'bg-[#8B2CF5] text-white' : 'text-[#A1A1AA] hover:text-white'
                     }`}
                   >
                     <Music size={15} /> Audio
@@ -870,13 +897,13 @@ function App() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+                <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
                   {format === 'audio' ? 'Calidad / Formato Audio' : 'Calidad / Resol.'}
                 </label>
                 <select
                   value={quality}
                   onChange={(e) => setQuality(e.target.value)}
-                  className="vp-control px-3 py-2 text-xs md:text-sm"
+                  className="vp-control px-3 py-2.5 text-xs md:text-sm"
                 >
                   {format === 'audio' ? (
                     <>
@@ -899,18 +926,19 @@ function App() {
               </div>
             </div>
 
+            {/* Sub-módulo 2: Destino */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Destino</label>
+              <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">Destino</label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   readOnly
                   value={destFolder}
-                  className="vp-control flex-1 px-3 py-1.5 text-xs md:text-sm text-zinc-400 truncate"
+                  className="vp-control flex-1 px-3 py-2 text-xs md:text-sm text-[#A1A1AA] truncate"
                 />
                 <button
                   onClick={handleSelectFolder}
-                  className="vp-btn vp-btn-secondary px-3 py-1.5 text-xs shrink-0"
+                  className="vp-btn vp-btn-secondary px-3.5 py-2 text-xs shrink-0"
                   title="Seleccionar carpeta"
                 >
                   <Folder size={15} /> Cambiar
@@ -918,17 +946,18 @@ function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* Sub-módulo 3: 2 mini-tarjetas Bento en paralelo */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div
-                className={`flex items-center justify-between p-2.5 rounded-xl border transition-colors cursor-pointer select-none ${
+                className={`flex items-center justify-between p-3 rounded-[10px] border transition-colors cursor-pointer select-none ${
                   playlist
-                    ? 'bg-[#1f1733] border-violet-600'
-                    : 'bg-[#09090b] border-[#27272f] hover:border-[#3b3b47]'
+                    ? 'bg-[#1E1033] border-[#8B2CF5]'
+                    : 'bg-[#0C0C0F] border-[#272732] hover:border-[#3B3B4A]'
                 }`}
                 onClick={() => setPlaylist(!playlist)}
               >
                 <div className="flex items-center gap-2.5">
-                  <div className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${playlist ? 'bg-violet-600' : 'bg-zinc-700'}`}>
+                  <div className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${playlist ? 'bg-[#8B2CF5]' : 'bg-[#272732]'}`}>
                     <motion.div
                       layout
                       initial={false}
@@ -938,181 +967,154 @@ function App() {
                     />
                   </div>
                   <div>
-                    <span className={`text-xs block font-semibold ${playlist ? 'text-violet-100' : 'text-zinc-300'}`}>
+                    <span className={`text-xs block font-semibold ${playlist ? 'text-white' : 'text-[#E4E4E7]'}`}>
                       Playlist
                     </span>
-                    <span className="text-[11px] text-zinc-500 block leading-tight">
+                    <span className="text-[11px] text-[#A1A1AA] block leading-tight">
                       {playlist ? 'Descargar lista completa' : 'Solo video individual'}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider whitespace-nowrap">
+              <div className="flex items-center gap-2 bg-[#0C0C0F] border border-[#272732] rounded-[10px] px-3 py-2">
+                <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider whitespace-nowrap">
                   Cookies:
                 </label>
                 <select
                   value={browser}
                   onChange={(e) => setBrowser(e.target.value)}
-                  className="vp-control flex-1 px-3 py-2 text-xs md:text-sm"
+                  className="bg-transparent text-xs md:text-sm text-[#E4E4E7] outline-none flex-1 min-w-0 cursor-pointer"
                 >
-                  <option value="none">Ninguno</option>
-                  <option value="firefox">Firefox (Recomendado)</option>
-                  <option value="chrome">Chrome</option>
-                  <option value="edge">Edge</option>
+                  <option className="bg-[#121216]" value="none">Ninguno</option>
+                  <option className="bg-[#121216]" value="firefox">Firefox (Recomendado)</option>
+                  <option className="bg-[#121216]" value="chrome">Chrome</option>
+                  <option className="bg-[#121216]" value="edge">Edge</option>
                 </select>
               </div>
             </div>
 
             {playlist && (
-              <div className="text-xs text-violet-200 bg-[#1f1733] border border-violet-700 px-3 py-2 rounded-xl flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-violet-400 shrink-0" />
+              <div className="text-xs text-[#E4E4E7] bg-[#1E1033] border border-[#8B2CF5] px-3 py-2 rounded-[10px] flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-[#A855F7] shrink-0" />
                 <span>Modo Playlist Activo: Se descargarán los elementos conservando sus nombres originales.</span>
               </div>
             )}
-          </section>
-        </div>
 
-        {/* Action Section */}
-        <section className="flex flex-col gap-2.5">
-          {/* Permanent Last Download Card */}
-          {lastDownload && !downloading && (
-            <LastDownloadCard lastDownload={lastDownload} />
-          )}
-
-          <AnimatePresence>
-            {(downloading || downloadError) && (
-              <ActiveDownloadPanel
-                downloading={downloading}
-                downloadError={downloadError}
-                progress={progress}
-                stats={stats}
-                title={videoInfo?.title || url}
-                playlist={playlist}
-                currentItem={currentItem}
-                totalItems={totalItems}
-                currentItemTitle={currentItemTitle}
-                platform={platformTheme}
-                onCancel={handleCancelDownload}
-              />
-            )}
-          </AnimatePresence>
-
-          <div className="flex gap-3 w-full">
+            {/* Botón Principal CTA */}
             <button
               onClick={handleDownload}
               disabled={downloading}
-              className={`vp-btn flex-1 py-3.5 rounded-2xl font-extrabold text-sm md:text-base tracking-wide border ${
+              className={`vp-btn w-full py-3.5 rounded-[12px] font-extrabold text-sm md:text-base tracking-wide border ${
                 downloading
-                  ? 'bg-[#18181d] border-[#27272f] text-zinc-400 cursor-not-allowed'
-                  : `text-white ${platformTheme.buttonClass}`
+                  ? 'bg-[#18181F] border-[#272732] text-[#A1A1AA] cursor-not-allowed'
+                  : 'vp-btn-primary'
               }`}
             >
               <Download size={20} className={downloading ? "animate-pulse" : ""} />
               {downloading ? "DESCARGANDO..." : "INICIAR DESCARGA"}
             </button>
-          </div>
+          </section>
+        </div>
 
-          {/* Playlist Queue Card */}
-          <AnimatePresence>
-            {playlist && playlistQueue.items.length > 0 && (
-              <motion.div
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
-                className="vp-card border-violet-700 p-4 flex flex-col gap-3"
-              >
-                <div className="flex items-center justify-between pb-2 border-b border-[#27272f]">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-[#1f1733] border border-violet-700 flex items-center justify-center text-violet-400">
-                      <ListVideo size={18} />
+        {/* Playlist Queue Card */}
+        <AnimatePresence>
+          {playlist && playlistQueue.items.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              className="vp-card border-[#8B2CF5] p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between pb-2 border-b border-[#22222A]">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#1E1033] border border-[#8B2CF5] flex items-center justify-center text-[#A855F7]">
+                    <ListVideo size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      Cola de Descarga de Playlist
+                      <span className="text-xs font-mono bg-[#1E1033] text-[#A855F7] px-2 py-0.5 rounded-full border border-[#8B2CF5] font-semibold">
+                        {playlistQueue.currentItem} / {playlistQueue.totalItems} videos
+                      </span>
+                    </h3>
+                    <p className="text-xs text-[#A1A1AA]">
+                      {playlistQueue.currentItem > 0 && playlistQueue.currentItem <= playlistQueue.totalItems
+                        ? `Descargando Video ${playlistQueue.currentItem} de ${playlistQueue.totalItems}...`
+                        : "Procesando lista..."}
+                    </p>
+                  </div>
+                </div>
+
+                <span className="text-xs font-mono font-bold text-[#A855F7] tabular-nums">
+                  {Math.round(((Math.max(0, playlistQueue.currentItem - 1) + (progress / 100)) / Math.max(playlistQueue.totalItems, 1)) * 100)}% Global
+                </span>
+              </div>
+
+              <div className="h-2 w-full bg-[#0C0C0F] rounded-full overflow-hidden border border-[#272732]">
+                <div
+                  className="h-full bg-[#8B2CF5] transition-all duration-300"
+                  style={{ width: `${Math.min(100, Math.round(((Math.max(0, playlistQueue.currentItem - 1) + (progress / 100)) / Math.max(playlistQueue.totalItems, 1)) * 100))}%` }}
+                />
+              </div>
+
+              <div className="max-h-56 overflow-y-auto pr-1 flex flex-col gap-1.5">
+                {playlistQueue.items.map((item) => (
+                  <div
+                    key={item.index}
+                    className={`flex items-center justify-between p-2 rounded-xl border text-xs transition-colors ${
+                      item.status === 'downloading'
+                        ? 'bg-[#1E1033] border-[#8B2CF5] text-white'
+                        : item.status === 'completed'
+                        ? 'bg-[#0C0C0F] border-[#164E3B] text-[#A1A1AA]'
+                        : 'bg-[#0C0C0F] border-[#272732] text-[#A1A1AA]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className={`font-mono text-[11px] font-bold px-1.5 py-0.5 rounded ${
+                        item.status === 'downloading'
+                          ? 'bg-[#8B2CF5] text-white'
+                          : item.status === 'completed'
+                          ? 'bg-[#0D261F] text-[#10B981] border border-[#164E3B]'
+                          : 'bg-[#18181F] text-[#A1A1AA]'
+                      }`}>
+                        #{item.index < 10 ? `0${item.index}` : item.index}
+                      </span>
+                      <span className={`truncate font-medium ${item.status === 'downloading' ? 'text-white font-semibold' : ''}`} title={item.title}>
+                        {item.title}
+                      </span>
                     </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-zinc-100 flex items-center gap-2">
-                        Cola de Descarga de Playlist
-                        <span className="text-xs font-mono bg-[#1f1733] text-violet-300 px-2 py-0.5 rounded-full border border-violet-700 font-semibold">
-                          {playlistQueue.currentItem} / {playlistQueue.totalItems} videos
-                        </span>
-                      </h3>
-                      <p className="text-xs text-zinc-400">
-                        {playlistQueue.currentItem > 0 && playlistQueue.currentItem <= playlistQueue.totalItems
-                          ? `Descargando Video ${playlistQueue.currentItem} de ${playlistQueue.totalItems}...`
-                          : "Procesando lista..."}
-                      </p>
+
+                    <div className="shrink-0 ml-2">
+                      {item.status === 'downloading' && (
+                        <div className="flex items-center gap-1.5 bg-[#1E1033] text-[#A855F7] px-2 py-0.5 rounded-full border border-[#8B2CF5] font-mono text-[11px] font-semibold tabular-nums">
+                          <Loader2 size={12} className="animate-spin text-[#A855F7]" />
+                          <span>{progress}%</span>
+                        </div>
+                      )}
+                      {item.status === 'completed' && (
+                        <div className="flex items-center gap-1 bg-[#0D261F] text-[#10B981] px-2 py-0.5 rounded-full border border-[#164E3B] text-[11px] font-semibold">
+                          <CheckCircle2 size={12} />
+                          <span>Completado</span>
+                        </div>
+                      )}
+                      {item.status === 'pending' && (
+                        <div className="flex items-center gap-1 bg-[#18181F] text-[#A1A1AA] px-2 py-0.5 rounded-full border border-[#272732] text-[11px]">
+                          <Clock size={12} />
+                          <span>En cola</span>
+                        </div>
+                      )}
                     </div>
                   </div>
-
-                  <span className="text-xs font-mono font-bold text-violet-400">
-                    {Math.round(((Math.max(0, playlistQueue.currentItem - 1) + (progress / 100)) / Math.max(playlistQueue.totalItems, 1)) * 100)}% Global
-                  </span>
-                </div>
-
-                <div className="h-2 w-full bg-[#09090b] rounded-full overflow-hidden border border-[#27272f]">
-                  <div
-                    className="h-full bg-violet-600 transition-all duration-300"
-                    style={{ width: `${Math.min(100, Math.round(((Math.max(0, playlistQueue.currentItem - 1) + (progress / 100)) / Math.max(playlistQueue.totalItems, 1)) * 100))}%` }}
-                  />
-                </div>
-
-                <div className="max-h-56 overflow-y-auto pr-1 flex flex-col gap-1.5">
-                  {playlistQueue.items.map((item) => (
-                    <div
-                      key={item.index}
-                      className={`flex items-center justify-between p-2 rounded-xl border text-xs transition-colors ${
-                        item.status === 'downloading'
-                          ? 'bg-[#1f1733] border-violet-600 text-violet-100'
-                          : item.status === 'completed'
-                          ? 'bg-[#09090b] border-emerald-800 text-zinc-400'
-                          : 'bg-[#09090b] border-[#27272f] text-zinc-500'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <span className={`font-mono text-[11px] font-bold px-1.5 py-0.5 rounded ${
-                          item.status === 'downloading'
-                            ? 'bg-violet-600 text-white'
-                            : item.status === 'completed'
-                            ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                            : 'bg-[#18181d] text-zinc-400'
-                        }`}>
-                          #{item.index < 10 ? `0${item.index}` : item.index}
-                        </span>
-                        <span className={`truncate font-medium ${item.status === 'downloading' ? 'text-zinc-100 font-semibold' : ''}`} title={item.title}>
-                          {item.title}
-                        </span>
-                      </div>
-
-                      <div className="shrink-0 ml-2">
-                        {item.status === 'downloading' && (
-                          <div className="flex items-center gap-1.5 bg-[#1f1733] text-violet-300 px-2 py-0.5 rounded-full border border-violet-700 font-mono text-[11px] font-semibold">
-                            <Loader2 size={12} className="animate-spin text-violet-400" />
-                            <span>{progress}%</span>
-                          </div>
-                        )}
-                        {item.status === 'completed' && (
-                          <div className="flex items-center gap-1 bg-emerald-950 text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-800 text-[11px] font-semibold">
-                            <CheckCircle2 size={12} />
-                            <span>Completado</span>
-                          </div>
-                        )}
-                        {item.status === 'pending' && (
-                          <div className="flex items-center gap-1 bg-[#18181d] text-zinc-400 px-2 py-0.5 rounded-full border border-[#27272f] text-[11px]">
-                            <Clock size={12} />
-                            <span>En cola</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </section>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
       </main>
 
-      <FooterBar engineStatus={engineStatus} />
+      <FooterBar engineStatus={engineStatus} onOpenWhatsNew={() => setShowWhatsNew(true)} />
     </div>
   );
 }

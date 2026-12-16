@@ -2,9 +2,10 @@ import { APP_VERSION } from "../version";
 
 interface FooterBarProps {
   engineStatus: string;
+  onOpenWhatsNew: () => void;
 }
 
-export function FooterBar({ engineStatus }: FooterBarProps) {
+export function FooterBar({ engineStatus, onOpenWhatsNew }: FooterBarProps) {
   const lower = engineStatus.toLowerCase();
   const isError = lower.includes("error");
   const isReady =
@@ -14,24 +15,29 @@ export function FooterBar({ engineStatus }: FooterBarProps) {
     lower.includes("actualizada");
 
   const dotColorClass = isError
-    ? "bg-red-500"
+    ? "bg-[#EF4444]"
     : isReady
-    ? "bg-emerald-500"
+    ? "bg-[#10B981]"
     : "bg-amber-500";
 
   return (
-    <footer className="h-9 bg-[#09090b] border-t border-[#27272f] flex items-center justify-between px-4 text-xs shrink-0">
+    <footer className="h-9 bg-[#09090B] border-t border-[#22222A] flex items-center justify-between px-4 text-xs shrink-0">
       <div className="flex items-center gap-2 min-w-0">
         <span className={`w-2 h-2 rounded-full shrink-0 ${dotColorClass}`} />
-        <span className="text-zinc-400 font-mono truncate">{engineStatus}</span>
+        <span className="text-[#A1A1AA] font-mono truncate">{engineStatus}</span>
       </div>
 
-      <div className="flex items-center gap-3 shrink-0 text-zinc-500 font-medium">
-        <span className="font-mono text-zinc-400 bg-[#18181d] border border-[#27272f] px-2 py-0.5 rounded text-[11px]">
+      <div className="flex items-center gap-3 shrink-0 text-[#A1A1AA] font-medium">
+        <button
+          type="button"
+          onClick={onOpenWhatsNew}
+          className="font-mono text-[#E4E4E7] bg-[#18181F] hover:bg-[#20202A] border border-[#272732] hover:border-[#8B2CF5] px-2 py-0.5 rounded text-[11px] transition-colors cursor-pointer"
+          title="Ver novedades de esta versión"
+        >
           v{APP_VERSION}
-        </span>
+        </button>
         <span>
-          Desarrollado por <span className="text-violet-400 font-semibold">XChris-Z</span>
+          Desarrollado por <span className="text-[#A855F7] font-semibold">XChris-Z</span>
         </span>
       </div>
     </footer>
