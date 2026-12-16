@@ -201,6 +201,7 @@ fn kill_active_process() {
 }
 
 fn configure_cmd_environment(cmd: &mut Command) {
+    cmd.stdin(Stdio::null());
     cmd.env("PYTHONUNBUFFERED", "1");
     cmd.env("PYTHONIOENCODING", "utf-8");
     cmd.env("PYTHONUTF8", "1");
@@ -216,7 +217,8 @@ fn configure_cmd_environment(cmd: &mut Command) {
             }
         }
     }
-    cmd.arg("--js-runtimes").arg("node");
+    cmd.arg("--js-runtimes").arg("node")
+       .arg("--color").arg("never");
 }
 
 fn is_youtube_url(url: &str) -> bool {
@@ -395,7 +397,9 @@ async fn start_download(
         async move {
             let mut cmd = Command::new(&yt_path);
             configure_cmd_environment(&mut cmd);
-            cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+            cmd.stdin(Stdio::null())
+               .stdout(Stdio::piped())
+               .stderr(Stdio::piped());
 
             // Aislamiento total de fragmentos temporales:
             // Todos los .part, .part-FragXXXX y .ytdl van a la carpeta temp de AppData y NO a la carpeta del usuario
@@ -510,24 +514,33 @@ async fn start_download(
             let stderr = child.stderr.take().ok_or("Failed to open stderr")?;
 
             let err_task = tokio::spawn(async move {
-                let mut err_reader = BufReader::new(stderr).lines();
+                let mut err_reader = BufReader::new(stderr);
+                let mut buf: Vec<u8> = Vec::with_capacity(512);
                 let mut last_err = String::new();
                 let mut err_lines: Vec<String> = Vec::new();
-                while let Ok(Some(line)) = err_reader.next_line().await {
-                    let trimmed = line.trim().to_string();
-                    if !trimmed.is_empty() {
-                        if err_lines.len() >= 40 {
-                            err_lines.remove(0);
+                loop {
+                    buf.clear();
+                    match err_reader.read_until(b'\n', &mut buf).await {
+                        Ok(0) => break,
+                        Ok(_) => {
+                            let line = String::from_utf8_lossy(&buf);
+                            let trimmed = line.trim().to_string();
+                            if !trimmed.is_empty() {
+                                if err_lines.len() >= 40 {
+                                    err_lines.remove(0);
+                                }
+                                err_lines.push(trimmed.clone());
+                            }
+                            if line.contains("ERROR:") {
+                                let err_msg = line.replace("ERROR:", "").trim().to_string();
+                                if err_msg.contains("Could not copy") && err_msg.contains("cookie database") {
+                                    last_err = "No se pudieron leer las cookies. Cierra el navegador seleccionado o elige 'Ninguno'.".to_string();
+                                } else {
+                                    last_err = err_msg;
+                                }
+                            }
                         }
-                        err_lines.push(trimmed.clone());
-                    }
-                    if line.contains("ERROR:") {
-                        let err_msg = line.replace("ERROR:", "").trim().to_string();
-                        if err_msg.contains("Could not copy") && err_msg.contains("cookie database") {
-                            last_err = "No se pudieron leer las cookies. Cierra el navegador seleccionado o elige 'Ninguno'.".to_string();
-                        } else {
-                            last_err = err_msg;
-                        }
+                        Err(_) => break,
                     }
                 }
                 (last_err, err_lines)
@@ -536,7 +549,8 @@ async fn start_download(
             let app_out = app.clone();
             let out_task = tokio::spawn(async move {
                 const PROGRESS_THROTTLE_MS: u128 = 220;
-                let mut reader = BufReader::new(stdout).lines();
+                let mut reader = BufReader::new(stdout);
+                let mut buf: Vec<u8> = Vec::with_capacity(512);
                 let mut downloaded_something = false;
                 let mut last_percent = 0.0;
                 let mut last_downloaded = String::new();
@@ -550,9 +564,19 @@ async fn start_download(
                 let mut last_emit_time: Option<std::time::Instant> = None;
                 let mut last_emitted_status = String::new();
 
-                while let Ok(Some(line)) = reader.next_line().await {
-                    if DOWNLOAD_CANCELLED.load(std::sync::atomic::Ordering::SeqCst) {
+                loop {
+                    buf.clear();
+                    let bytes_read = match reader.read_until(b'\n', &mut buf).await {
+                        Ok(0) => break,
+                        Ok(n) => n,
+                        Err(_) => break,
+                    };
+                    if bytes_read == 0 {
                         break;
+                    }
+                    let line = String::from_utf8_lossy(&buf).into_owned();
+                    if DOWNLOAD_CANCELLED.load(std::sync::atomic::Ordering::SeqCst) {
+                        continue;
                     }
 
                     let trimmed = line.trim();
