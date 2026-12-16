@@ -412,6 +412,7 @@ async fn start_download(
             cmd.arg("-P").arg(format!("temp:{}", temp_dir.display()));
             cmd.arg("--no-keep-fragments");
             cmd.arg("--windows-filenames");
+            cmd.arg("--restrict-filenames");
             cmd.arg("--trim-filenames").arg("180");
 
             // 4 conexiones concurrentes es el balance óptimo: descarga ultra rápida sin colapsar el disco ni saturar el PC
@@ -478,6 +479,14 @@ async fn start_download(
 
             cmd.arg(&url);
 
+            let cmd_debug = format!(
+                "yt-dlp --js-runtimes node -P \"home:{}\" -P \"temp:{}\" --windows-filenames --restrict-filenames --no-mtime -N 4 {} \"{}\"",
+                dest_arg,
+                temp_dir.display(),
+                if use_cookies && browser != "none" { format!("--cookies-from-browser {}", browser) } else { String::new() },
+                url
+            );
+
             let _ = app.emit("download-progress", VideoProgress {
                 percent: 0.0,
                 downloaded: "".to_string(),
@@ -503,7 +512,15 @@ async fn start_download(
             let err_task = tokio::spawn(async move {
                 let mut err_reader = BufReader::new(stderr).lines();
                 let mut last_err = String::new();
+                let mut err_lines: Vec<String> = Vec::new();
                 while let Ok(Some(line)) = err_reader.next_line().await {
+                    let trimmed = line.trim().to_string();
+                    if !trimmed.is_empty() {
+                        if err_lines.len() >= 40 {
+                            err_lines.remove(0);
+                        }
+                        err_lines.push(trimmed.clone());
+                    }
                     if line.contains("ERROR:") {
                         let err_msg = line.replace("ERROR:", "").trim().to_string();
                         if err_msg.contains("Could not copy") && err_msg.contains("cookie database") {
@@ -513,7 +530,7 @@ async fn start_download(
                         }
                     }
                 }
-                last_err
+                (last_err, err_lines)
             });
 
             let app_out = app.clone();
@@ -839,7 +856,7 @@ async fn start_download(
             let (status_res, out_res, err_res) = tokio::join!(child.wait(), out_task, err_task);
             let status = status_res.map_err(|e| e.to_string())?;
             let (downloaded_something, last_size, current_item_num, total_items_num, current_video_title) = out_res.unwrap_or((false, String::new(), None, None, None));
-            let last_error = err_res.unwrap_or_default();
+            let (last_error, err_lines) = err_res.unwrap_or_default();
 
             if let Ok(mut lock) = CURRENT_PID.lock() {
                 *lock = None;
@@ -867,11 +884,17 @@ async fn start_download(
                 });
                 Ok(())
             } else {
-                Err(if !last_error.is_empty() {
+                let summary = if !last_error.is_empty() {
                     last_error
                 } else {
                     "Error en la descarga. Verifica la URL o tu conexión.".to_string()
-                })
+                };
+                let full_log = if err_lines.is_empty() {
+                    format!("{}\n\nComando:\n{}", summary, cmd_debug)
+                } else {
+                    format!("{}\n\nComando:\n{}\n\nSalida stderr:\n{}", summary, cmd_debug, err_lines.join("\n"))
+                };
+                Err(full_log)
             }
         }
     };

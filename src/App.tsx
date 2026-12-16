@@ -7,19 +7,18 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
-  Download, Settings,
+  Download,
   CheckCircle2, Folder, MonitorPlay,
   Video, Music, Clock, X, AlertCircle, Info,
-  ListVideo, Loader2
+  ListVideo, Loader2, ExternalLink
 } from "lucide-react";
-import { downloadDir } from '@tauri-apps/api/path';
+import { downloadDir, join } from '@tauri-apps/api/path';
 import { readText } from '@tauri-apps/plugin-clipboard-manager';
 import { AboutModal } from "./components/AboutModal";
 import { HistoryModal } from "./components/HistoryModal";
 import { UrlBar } from "./components/UrlBar";
 import { FooterBar } from "./components/FooterBar";
 import { ActiveDownloadPanel } from "./components/ActiveDownloadPanel";
-import { LastDownloadCard } from "./components/LastDownloadCard";
 import { UpdateToast, UpdateToastState } from "./components/UpdateToast";
 import { WhatsNewModal } from "./components/WhatsNewModal";
 import { detectPlatform } from "./utils/platform";
@@ -43,7 +42,13 @@ function App() {
   const [format, setFormat] = useState(() => localStorage.getItem('vplus_format') || "video");
   const [quality, setQuality] = useState(() => localStorage.getItem('vplus_quality') || "1080p");
   const [browser, setBrowser] = useState(() => localStorage.getItem('vplus_browser') || "firefox");
-  const [destFolder, setDestFolder] = useState(() => localStorage.getItem('vplus_destFolder') || "");
+  const [destFolder, setDestFolder] = useState(() => {
+    const saved = localStorage.getItem('vplus_destFolder') || "";
+    if (saved.endsWith("DownloadsVideoPlus")) {
+      return saved.replace(/DownloadsVideoPlus$/, "Downloads\\VideoPlus");
+    }
+    return saved;
+  });
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
   const [infoError, setInfoError] = useState("");
@@ -224,8 +229,12 @@ function App() {
     });
 
     // Cargar directorio de descargas por defecto si está vacío
-    if (!localStorage.getItem('vplus_destFolder')) {
-      downloadDir().then(dir => setDestFolder(dir + "VideoPlus"));
+    if (!localStorage.getItem('vplus_destFolder') || localStorage.getItem('vplus_destFolder')?.endsWith("DownloadsVideoPlus")) {
+      downloadDir().then(async (dir) => {
+        const cleanDefault = await join(dir, "VideoPlus");
+        setDestFolder(cleanDefault);
+        localStorage.setItem('vplus_destFolder', cleanDefault);
+      });
     }
 
     return () => {
@@ -778,32 +787,35 @@ function App() {
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 overflow-y-auto px-5 lg:px-8 py-3.5 flex flex-col gap-3.5 max-w-[1440px] mx-auto w-full">
+      <main className="flex-1 min-h-0 overflow-y-auto p-4 max-w-[1280px] mx-auto w-full flex flex-col gap-3">
 
-        {/* URL Input Section */}
-        <UrlBar
-          url={url}
-          onChange={handleUrlChange}
-          onClear={() => {
-            setUrl("");
-            setVideoInfo(null);
-            setInfoError("");
-            setProgress(0);
-            setDownloadError("");
-          }}
-          onPaste={handlePaste}
-          pasteStatus={pasteStatus}
-          loadingInfo={loadingInfo}
-          platform={platformTheme}
-        />
+        {/* 12-Column Bento Cockpit Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 content-start">
 
-        {/* Bento Cockpit Grid (Left ~42% Media+Telemetry, Right ~58% Controls+CTA) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+          {/* TILE 1: Barra URL (12 columnas, fila superior) */}
+          <div className="lg:col-span-12">
+            <UrlBar
+              url={url}
+              onChange={handleUrlChange}
+              onClear={() => {
+                setUrl("");
+                setVideoInfo(null);
+                setInfoError("");
+                setProgress(0);
+                setDownloadError("");
+              }}
+              onPaste={handlePaste}
+              pasteStatus={pasteStatus}
+              loadingInfo={loadingInfo}
+              platform={platformTheme}
+            />
+          </div>
 
-          {/* Columna Izquierda: Preview + Telemetría */}
-          <div className="lg:col-span-5 flex flex-col gap-3.5 min-w-0">
+          {/* COLUMNA IZQUIERDA (5 columnas): Tile 2 (Preview Media) + Tile 3 (Telemetría siempre visible) */}
+          <div className="lg:col-span-5 flex flex-col gap-3 min-w-0">
+            {/* TILE 2: Preview Media */}
             <section className="vp-card overflow-hidden flex flex-col">
-              <div className="aspect-video min-h-[160px] max-h-[210px] bg-[#0C0C0F] flex items-center justify-center relative overflow-hidden border-b border-[#22222A]">
+              <div className="aspect-video bg-[#0C0C0F] flex items-center justify-center relative overflow-hidden border-b border-[#22222A]">
                 {videoInfo?.thumbnail ? (
                   <img src={videoInfo.thumbnail} alt="Video thumbnail" className="w-full h-full object-cover" />
                 ) : (
@@ -813,7 +825,7 @@ function App() {
                   <Clock size={12} /> {videoInfo?.duration || "--:--"}
                 </div>
               </div>
-              <div className="p-3.5 flex flex-col gap-1.5">
+              <div className="p-3.5 flex flex-col gap-1">
                 <h3 className="font-bold text-sm text-white line-clamp-2 leading-snug">
                   {loadingInfo ? "Cargando información..." : (videoInfo?.title || "Esperando video...")}
                 </h3>
@@ -828,7 +840,7 @@ function App() {
                   )}
                 </div>
                 {infoError && (
-                  <div className="mt-1 text-xs text-[#FCA5A5] bg-[#261013] p-2 rounded-xl border border-[#7F1D1D] max-h-20 overflow-y-auto">
+                  <div className="mt-1 text-xs text-[#FCA5A5] bg-[#261013] p-2 rounded-xl border border-[#7F1D1D] max-h-16 overflow-y-auto">
                     <span className="font-semibold flex items-center gap-1.5 text-[#EF4444]"><AlertCircle size={13} /> Error de extracción:</span>
                     <span className="font-mono mt-0.5 text-[11px] block">{infoError}</span>
                   </div>
@@ -836,185 +848,195 @@ function App() {
               </div>
             </section>
 
-            {/* Tarjeta de Estado / Telemetría (justo debajo del Preview) */}
-            <AnimatePresence>
-              {(downloading || downloadError) && (
-                <ActiveDownloadPanel
-                  downloading={downloading}
-                  downloadError={downloadError}
-                  progress={progress}
-                  stats={stats}
-                  title={videoInfo?.title || url}
-                  playlist={playlist}
-                  currentItem={currentItem}
-                  totalItems={totalItems}
-                  currentItemTitle={currentItemTitle}
-                  platform={platformTheme}
-                  onCancel={handleCancelDownload}
-                />
-              )}
-            </AnimatePresence>
-
-            {lastDownload && !downloading && !downloadError && (
-              <LastDownloadCard lastDownload={lastDownload} />
-            )}
+            {/* TILE 3: Telemetría / Consola de Estado SIEMPRE VISIBLE */}
+            <ActiveDownloadPanel
+              downloading={downloading}
+              downloadError={downloadError}
+              progress={progress}
+              stats={stats}
+              title={videoInfo?.title || url}
+              playlist={playlist}
+              currentItem={currentItem}
+              totalItems={totalItems}
+              currentItemTitle={currentItemTitle}
+              platform={platformTheme}
+              lastDownload={lastDownload}
+              onCancel={handleCancelDownload}
+            />
           </div>
 
-          {/* Columna Derecha: Panel de Control Modular + CTA */}
-          <section className="lg:col-span-7 vp-card p-4 flex flex-col justify-between gap-3.5">
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#22222A]">
-              <div className="flex items-center gap-2">
-                <Settings size={17} className="text-[#A855F7]" />
-                <h2 className="font-bold text-sm text-white">Configuración de Descarga</h2>
-              </div>
-              <span className="text-[11px] font-mono text-[#A1A1AA] bg-[#0C0C0F] border border-[#272732] px-2 py-0.5 rounded-md">
-                yt-dlp + FFmpeg
+          {/* COLUMNA DERECHA (7 columnas): Tiles 4, 5, 6, 7, 8 y 9 independientes */}
+          <div className="lg:col-span-7 grid grid-cols-12 gap-3 content-start">
+
+            {/* TILE 4: Formato (4/7 -> 7 cols de 12) */}
+            <section className="col-span-12 sm:col-span-7 vp-card p-3.5 flex flex-col justify-between gap-2.5">
+              <span className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
+                Formato de Salida
               </span>
-            </div>
-
-            {/* Sub-módulo 1: Formato y Calidad */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">Formato</label>
-                <div className="flex bg-[#0C0C0F] rounded-[10px] p-1 border border-[#272732]">
-                  <button
-                    onClick={() => handleFormatChange('video')}
-                    className={`vp-btn flex-1 py-2 rounded-lg text-xs ${
-                      format === 'video' ? 'bg-[#8B2CF5] text-white' : 'text-[#A1A1AA] hover:text-white'
-                    }`}
-                  >
-                    <Video size={15} /> Video
-                  </button>
-                  <button
-                    onClick={() => handleFormatChange('audio')}
-                    className={`vp-btn flex-1 py-2 rounded-lg text-xs ${
-                      format === 'audio' ? 'bg-[#8B2CF5] text-white' : 'text-[#A1A1AA] hover:text-white'
-                    }`}
-                  >
-                    <Music size={15} /> Audio
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
-                  {format === 'audio' ? 'Calidad / Formato Audio' : 'Calidad / Resol.'}
-                </label>
-                <select
-                  value={quality}
-                  onChange={(e) => setQuality(e.target.value)}
-                  className="vp-control px-3 py-2.5 text-xs md:text-sm"
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => handleFormatChange('video')}
+                  className={`vp-btn py-2.5 rounded-[10px] text-xs md:text-sm border ${
+                    format === 'video'
+                      ? 'bg-[#8B2CF5] border-[#8B2CF5] text-white'
+                      : 'bg-[#0C0C0F] border-[#272732] text-[#A1A1AA] hover:text-white'
+                  }`}
                 >
-                  {format === 'audio' ? (
-                    <>
-                      <option value="320k">MP3 — 320 kbps (Máxima Calidad)</option>
-                      <option value="256k">MP3 — 256 kbps (Muy Alta)</option>
-                      <option value="192k">MP3 — 192 kbps (Estándar)</option>
-                      <option value="128k">MP3 — 128 kbps (Ligero)</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="best">Máxima Calidad (Best)</option>
-                      <option value="2160p">4K Ultra HD (2160p)</option>
-                      <option value="1440p">2K QHD (1440p)</option>
-                      <option value="1080p">Full HD (1080p)</option>
-                      <option value="720p">HD (720p)</option>
-                      <option value="480p">SD (480p)</option>
-                    </>
-                  )}
-                </select>
+                  <Video size={16} /> Video
+                </button>
+                <button
+                  onClick={() => handleFormatChange('audio')}
+                  className={`vp-btn py-2.5 rounded-[10px] text-xs md:text-sm border ${
+                    format === 'audio'
+                      ? 'bg-[#8B2CF5] border-[#8B2CF5] text-white'
+                      : 'bg-[#0C0C0F] border-[#272732] text-[#A1A1AA] hover:text-white'
+                  }`}
+                >
+                  <Music size={16} /> Audio
+                </button>
               </div>
-            </div>
+            </section>
 
-            {/* Sub-módulo 2: Destino */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">Destino</label>
+            {/* TILE 5: Calidad / Resolución (3/7 -> 5 cols de 12) */}
+            <section className="col-span-12 sm:col-span-5 vp-card p-3.5 flex flex-col justify-between gap-2.5">
+              <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
+                {format === 'audio' ? 'Calidad Audio' : 'Calidad / Resol.'}
+              </label>
+              <select
+                value={quality}
+                onChange={(e) => setQuality(e.target.value)}
+                className="vp-control px-3 py-2.5 text-xs md:text-sm w-full"
+              >
+                {format === 'audio' ? (
+                  <>
+                    <option value="320k">MP3 — 320 kbps</option>
+                    <option value="256k">MP3 — 256 kbps</option>
+                    <option value="192k">MP3 — 192 kbps</option>
+                    <option value="128k">MP3 — 128 kbps</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="best">Máxima Calidad (Best)</option>
+                    <option value="2160p">4K Ultra HD (2160p)</option>
+                    <option value="1440p">2K QHD (1440p)</option>
+                    <option value="1080p">Full HD (1080p)</option>
+                    <option value="720p">HD (720p)</option>
+                    <option value="480p">SD (480p)</option>
+                  </>
+                )}
+              </select>
+            </section>
+
+            {/* TILE 6: Carpeta de Destino (ancho completo de columna derecha) */}
+            <section className="col-span-12 vp-card p-3.5 flex flex-col gap-2">
+              <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
+                Carpeta de Destino
+              </label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   readOnly
                   value={destFolder}
-                  className="vp-control flex-1 px-3 py-2 text-xs md:text-sm text-[#A1A1AA] truncate"
+                  title={destFolder}
+                  className="vp-control flex-1 px-3 py-2 text-xs md:text-sm text-[#E4E4E7] truncate min-w-0"
                 />
                 <button
                   onClick={handleSelectFolder}
-                  className="vp-btn vp-btn-secondary px-3.5 py-2 text-xs shrink-0"
-                  title="Seleccionar carpeta"
+                  className="vp-btn vp-btn-secondary px-3 py-2 text-xs shrink-0"
+                  title="Cambiar carpeta de destino"
                 >
-                  <Folder size={15} /> Cambiar
+                  <Folder size={14} /> Cambiar
+                </button>
+                <button
+                  onClick={() => {
+                    if (destFolder) {
+                      invoke("open_folder", { path: destFolder }).catch(() => {
+                        openUrl(`file://${destFolder}`).catch(() => {});
+                      });
+                    }
+                  }}
+                  className="vp-btn vp-btn-secondary px-3 py-2 text-xs shrink-0"
+                  title="Abrir carpeta en el Explorador"
+                >
+                  <ExternalLink size={14} className="text-[#A855F7]" /> Abrir
                 </button>
               </div>
-            </div>
+            </section>
 
-            {/* Sub-módulo 3: 2 mini-tarjetas Bento en paralelo */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div
-                className={`flex items-center justify-between p-3 rounded-[10px] border transition-colors cursor-pointer select-none ${
-                  playlist
-                    ? 'bg-[#1E1033] border-[#8B2CF5]'
-                    : 'bg-[#0C0C0F] border-[#272732] hover:border-[#3B3B4A]'
-                }`}
-                onClick={() => setPlaylist(!playlist)}
+            {/* TILE 7: Modo Playlist (mitad izquierda) */}
+            <section
+              onClick={() => setPlaylist(!playlist)}
+              className={`col-span-12 sm:col-span-6 vp-card p-3.5 flex items-center justify-between cursor-pointer select-none transition-colors ${
+                playlist ? 'border-[#8B2CF5] bg-[#1E1033]' : 'hover:border-[#3B3B4A]'
+              }`}
+            >
+              <div className="flex flex-col gap-0.5 min-w-0 pr-2">
+                <span className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
+                  Modo Playlist
+                </span>
+                <span className="text-xs font-semibold text-white truncate">
+                  {playlist ? 'Descargar lista completa' : 'Solo video individual'}
+                </span>
+              </div>
+              <div className={`w-10 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${playlist ? 'bg-[#8B2CF5]' : 'bg-[#272732]'}`}>
+                <motion.div
+                  layout
+                  initial={false}
+                  animate={{ x: playlist ? 20 : 0 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                  className="w-4 h-4 bg-white rounded-full"
+                />
+              </div>
+            </section>
+
+            {/* TILE 8: Cookies (mitad derecha) */}
+            <section className="col-span-12 sm:col-span-6 vp-card p-3.5 flex flex-col justify-between gap-2">
+              <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
+                Cookies del Navegador
+              </label>
+              <select
+                value={browser}
+                onChange={(e) => setBrowser(e.target.value)}
+                className="vp-control px-3 py-2 text-xs md:text-sm w-full"
               >
-                <div className="flex items-center gap-2.5">
-                  <div className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${playlist ? 'bg-[#8B2CF5]' : 'bg-[#272732]'}`}>
-                    <motion.div
-                      layout
-                      initial={false}
-                      animate={{ x: playlist ? 16 : 0 }}
-                      transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                      className="w-4 h-4 bg-white rounded-full"
-                    />
-                  </div>
-                  <div>
-                    <span className={`text-xs block font-semibold ${playlist ? 'text-white' : 'text-[#E4E4E7]'}`}>
-                      Playlist
-                    </span>
-                    <span className="text-[11px] text-[#A1A1AA] block leading-tight">
-                      {playlist ? 'Descargar lista completa' : 'Solo video individual'}
-                    </span>
-                  </div>
+                <option value="none">Ninguno</option>
+                <option value="firefox">Firefox (Recomendado)</option>
+                <option value="chrome">Chrome</option>
+                <option value="edge">Edge</option>
+              </select>
+            </section>
+
+            {/* TILE 9: Panel de Acción / Descarga (resumen + CTA) */}
+            <section className="col-span-12 vp-card p-4 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-[#A1A1AA] font-medium">Resumen de descarga</span>
+                <div className="flex items-center gap-2 font-mono text-[11px]">
+                  <span className="bg-[#18181F] border border-[#272732] px-2 py-0.5 rounded text-white font-semibold">
+                    {format === 'audio' ? 'MP3' : 'MP4'}
+                  </span>
+                  <span className="bg-[#18181F] border border-[#272732] px-2 py-0.5 rounded text-[#A855F7]">
+                    {quality}
+                  </span>
+                  <span className="bg-[#18181F] border border-[#272732] px-2 py-0.5 rounded text-[#E4E4E7]">
+                    {playlist ? 'Playlist' : 'Video individual'}
+                  </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 bg-[#0C0C0F] border border-[#272732] rounded-[10px] px-3 py-2">
-                <label className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider whitespace-nowrap">
-                  Cookies:
-                </label>
-                <select
-                  value={browser}
-                  onChange={(e) => setBrowser(e.target.value)}
-                  className="bg-transparent text-xs md:text-sm text-[#E4E4E7] outline-none flex-1 min-w-0 cursor-pointer"
-                >
-                  <option className="bg-[#121216]" value="none">Ninguno</option>
-                  <option className="bg-[#121216]" value="firefox">Firefox (Recomendado)</option>
-                  <option className="bg-[#121216]" value="chrome">Chrome</option>
-                  <option className="bg-[#121216]" value="edge">Edge</option>
-                </select>
-              </div>
-            </div>
-
-            {playlist && (
-              <div className="text-xs text-[#E4E4E7] bg-[#1E1033] border border-[#8B2CF5] px-3 py-2 rounded-[10px] flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#A855F7] shrink-0" />
-                <span>Modo Playlist Activo: Se descargarán los elementos conservando sus nombres originales.</span>
-              </div>
-            )}
-
-            {/* Botón Principal CTA */}
-            <button
-              onClick={handleDownload}
-              disabled={downloading}
-              className={`vp-btn w-full py-3.5 rounded-[12px] font-extrabold text-sm md:text-base tracking-wide border ${
-                downloading
-                  ? 'bg-[#18181F] border-[#272732] text-[#A1A1AA] cursor-not-allowed'
-                  : 'vp-btn-primary'
-              }`}
-            >
-              <Download size={20} className={downloading ? "animate-pulse" : ""} />
-              {downloading ? "DESCARGANDO..." : "INICIAR DESCARGA"}
-            </button>
-          </section>
+              <button
+                onClick={handleDownload}
+                disabled={downloading}
+                className={`vp-btn w-full py-3.5 rounded-[12px] font-extrabold text-sm md:text-base tracking-wide border ${
+                  downloading
+                    ? 'bg-[#18181F] border-[#272732] text-[#A1A1AA] cursor-not-allowed'
+                    : 'vp-btn-primary'
+                }`}
+              >
+                <Download size={20} className={downloading ? "animate-pulse" : ""} />
+                {downloading ? "DESCARGANDO..." : "INICIAR DESCARGA"}
+              </button>
+            </section>
+          </div>
         </div>
 
         {/* Playlist Queue Card */}
