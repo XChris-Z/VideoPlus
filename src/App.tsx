@@ -841,17 +841,12 @@ function App() {
               </div>
             </section>
 
-            {/* Tarjeta Derecha: PARÁMETROS DE DESCARGA + badge Cockpit Bento */}
-            <section className="lg:col-span-7 bg-[#121216] border border-[#22222A] rounded-[14px] p-4 flex flex-col justify-between gap-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Settings size={15} className="text-[#A855F7]" />
-                  <span className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
-                    PARÁMETROS DE DESCARGA
-                  </span>
-                </div>
-                <span className="text-[10px] font-mono bg-[#0C0C0F] border border-[#272732] text-[#A1A1AA] px-2 py-0.5 rounded-md">
-                  Cockpit Bento
+            {/* Tarjeta Derecha: PARÁMETROS DE DESCARGA */}
+            <section className="lg:col-span-7 bg-[#121216] border border-[#22222A] rounded-[14px] p-4 flex flex-col justify-start gap-3">
+              <div className="flex items-center gap-2">
+                <Settings size={15} className="text-[#A855F7]" />
+                <span className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
+                  PARÁMETROS DE DESCARGA
                 </span>
               </div>
 

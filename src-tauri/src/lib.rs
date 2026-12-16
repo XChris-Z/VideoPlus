@@ -217,8 +217,9 @@ fn configure_cmd_environment(cmd: &mut Command) {
             }
         }
     }
-    cmd.arg("--js-runtimes").arg("node")
-       .arg("--color").arg("never");
+    cmd.arg("--color").arg("never")
+       .arg("--force-ipv4")
+       .arg("--no-update");
 }
 
 fn is_youtube_url(url: &str) -> bool {
@@ -298,6 +299,9 @@ async fn get_video_info(app: AppHandle, url: String, browser: String, playlist: 
         async move {
             let mut cmd = Command::new(&yt_path_clone);
             configure_cmd_environment(&mut cmd);
+            if is_yt {
+                cmd.arg("--js-runtimes").arg("node");
+            }
             if treat_as_playlist {
                 cmd.arg("--flat-playlist")
                    .arg("--dump-single-json")
@@ -397,6 +401,9 @@ async fn start_download(
         async move {
             let mut cmd = Command::new(&yt_path);
             configure_cmd_environment(&mut cmd);
+            if is_yt {
+                cmd.arg("--js-runtimes").arg("node");
+            }
             cmd.stdin(Stdio::null())
                .stdout(Stdio::piped())
                .stderr(Stdio::piped());
@@ -424,7 +431,7 @@ async fn start_download(
                .arg("--retries").arg("10")
                .arg("--fragment-retries").arg("10")
                .arg("--no-mtime")
-               .arg("--buffer-size").arg("16K")
+               .arg("--buffer-size").arg("64K")
                .arg("--newline")
                .arg("--progress-template")
                .arg("download:VP_PROGRESS|%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._total_bytes_estimate_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.playlist_index)s|%(info.n_entries)s|%(info.title)s")
@@ -459,6 +466,7 @@ async fn start_download(
                 };
                 cmd.arg("-x").arg("--audio-format").arg("mp3").arg("--audio-quality").arg(audio_q);
             } else {
+                cmd.arg("--merge-output-format").arg("mp4");
                 match quality.as_str() {
                     "2160p" => {
                         cmd.arg("-S").arg("res:2160,ext:mp4:m4a");
