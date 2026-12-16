@@ -9,7 +9,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Download, Settings,
   CheckCircle2, Folder, MonitorPlay,
-  Video, Music, HardDrive, Clock, Globe, X, AlertCircle, Info,
+  Video, Music, Clock, Globe, X, AlertCircle, Info,
   ListVideo, Loader2
 } from "lucide-react";
 import { downloadDir } from '@tauri-apps/api/path';
@@ -18,6 +18,9 @@ import { AboutModal } from "./components/AboutModal";
 import { HistoryModal } from "./components/HistoryModal";
 import { UrlBar } from "./components/UrlBar";
 import { FooterBar } from "./components/FooterBar";
+import { ActiveDownloadPanel } from "./components/ActiveDownloadPanel";
+import { LastDownloadCard } from "./components/LastDownloadCard";
+import { UpdateToast, UpdateToastState } from "./components/UpdateToast";
 import { detectPlatform } from "./utils/platform";
 
 interface QueueItem {
@@ -72,6 +75,14 @@ function App() {
   const [showNotification, setShowNotification] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [versions, setVersions] = useState({ yt_dlp: "Cargando...", ffmpeg: "Cargando..." });
+  const [currentItem, setCurrentItem] = useState<string | null>(null);
+  const [totalItems, setTotalItems] = useState<string | null>(null);
+  const [currentItemTitle, setCurrentItemTitle] = useState<string | null>(null);
+  const [updateToast, setUpdateToast] = useState<UpdateToastState>({
+    visible: false,
+    phase: "searching",
+    message: "",
+  });
 
   useEffect(() => {
     if (!showNotification) return;
@@ -116,6 +127,13 @@ function App() {
         eta: p.eta,
         status: p.status
       });
+      setCurrentItem(p.current_item || null);
+      setTotalItems(p.total_items || null);
+      if (p.item_title) {
+        setCurrentItemTitle(p.item_title);
+      } else if (p.percent === 0) {
+        setCurrentItemTitle(null);
+      }
 
       if (p.current_item) {
         const cur = parseInt(p.current_item, 10);
@@ -206,7 +224,11 @@ function App() {
 
     try {
       setUpdatingApp(true);
-      setEngineStatus("Buscando actualizaciones...");
+      setUpdateToast({
+        visible: true,
+        phase: "searching",
+        message: "Buscando actualizaciones...",
+      });
       let updateFound = false;
       let updaterErrorMsg = "";
 
@@ -215,17 +237,47 @@ function App() {
         const update = await check();
         if (update) {
           updateFound = true;
-          setEngineStatus(`Cerrando procesos y descargando v${update.version}...`);
+          setUpdateToast({
+            visible: true,
+            phase: "downloading",
+            message: `Descargando v${update.version}...`,
+            progress: 0,
+          });
           await invoke("stop_child_processes").catch(() => {});
           setDownloading(false);
           try {
-            await update.downloadAndInstall();
+            let contentLength = 0;
+            let downloadedBytes = 0;
+            await update.downloadAndInstall((event: any) => {
+              if (event.event === "Started") {
+                contentLength = event.data?.contentLength || 0;
+              } else if (event.event === "Progress") {
+                downloadedBytes += event.data?.chunkLength || 0;
+                const pct = contentLength > 0 ? Math.min(100, (downloadedBytes / contentLength) * 100) : 0;
+                setUpdateToast({
+                  visible: true,
+                  phase: "downloading",
+                  message: `Descargando v${update.version}...`,
+                  progress: pct,
+                });
+              } else if (event.event === "Finished") {
+                setUpdateToast({
+                  visible: true,
+                  phase: "downloading",
+                  message: "Instalando y reiniciando...",
+                  progress: 100,
+                });
+              }
+            });
           } catch (installErr) {
             console.error("Error instalando actualización:", installErr);
-            setEngineStatus(formatUpdaterError(installErr));
+            setUpdateToast({
+              visible: true,
+              phase: "error",
+              message: formatUpdaterError(installErr),
+            });
             return;
           }
-          setEngineStatus("Actualización instalada. Reiniciando...");
           await relaunch();
           return;
         }
@@ -245,7 +297,11 @@ function App() {
 
           if (remoteTag && remoteTag !== currentVersion) {
             updateFound = true;
-            setEngineStatus(`Nueva versión ${remoteTag} disponible en GitHub`);
+            setUpdateToast({
+              visible: true,
+              phase: "available",
+              message: `Nueva versión ${remoteTag} disponible en GitHub`,
+            });
             if (data.html_url) {
               await openUrl(data.html_url);
             }
@@ -263,14 +319,29 @@ function App() {
 
       if (!updateFound) {
         if (!githubCheckOk && updaterErrorMsg) {
-          setEngineStatus(updaterErrorMsg);
+          setUpdateToast({
+            visible: true,
+            phase: "error",
+            message: updaterErrorMsg,
+          });
         } else {
-          setEngineStatus(`Ya tienes la última versión (${currentVersion}) ✅`);
+          setUpdateToast({
+            visible: true,
+            phase: "up-to-date",
+            message: `Ya tienes la última versión (${currentVersion})`,
+          });
+          setTimeout(() => {
+            setUpdateToast((prev) => (prev.phase === "up-to-date" ? { ...prev, visible: false } : prev));
+          }, 4500);
         }
       }
     } catch (e: any) {
       console.error(e);
-      setEngineStatus(formatUpdaterError(e));
+      setUpdateToast({
+        visible: true,
+        phase: "error",
+        message: formatUpdaterError(e),
+      });
     } finally {
       setUpdatingApp(false);
     }
@@ -607,6 +678,11 @@ function App() {
         )}
       </AnimatePresence>
 
+      <UpdateToast
+        state={updateToast}
+        onClose={() => setUpdateToast((prev) => ({ ...prev, visible: false }))}
+      />
+
       <AboutModal open={showAbout} onClose={() => setShowAbout(false)} versions={versions} />
 
       <HistoryModal
@@ -871,141 +947,24 @@ function App() {
         <section className="flex flex-col gap-2.5">
           {/* Permanent Last Download Card */}
           {lastDownload && !downloading && (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex items-center justify-between p-3 bg-[#111115] border border-emerald-800 rounded-2xl hover:border-emerald-600 transition-colors w-full min-w-0"
-            >
-              <div className="flex items-center gap-3 overflow-hidden pr-2 min-w-0 flex-1">
-                <div className="w-9 h-9 rounded-xl bg-emerald-950 border border-emerald-800 flex items-center justify-center shrink-0">
-                  <CheckCircle2 size={18} className="text-emerald-400" />
-                </div>
-                <div className="flex flex-col min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">
-                      Último video descargado
-                    </span>
-                    {lastDownload.size && lastDownload.size !== "0 MB" && (
-                      <span className="text-[11px] font-mono bg-[#18181d] text-violet-300 px-1.5 py-0.5 rounded font-semibold border border-[#27272f]">
-                        {lastDownload.size}
-                      </span>
-                    )}
-                  </div>
-                  <span
-                    className="text-xs md:text-sm font-semibold text-zinc-100 truncate mt-0.5 select-text"
-                    title={lastDownload.title}
-                  >
-                    {lastDownload.title}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400 mt-0.5 font-mono">
-                    <span className="bg-[#18181d] px-1.5 py-0.5 rounded text-zinc-300 font-semibold">{lastDownload.format?.toUpperCase()}</span>
-                    {lastDownload.quality && (
-                      <span className="bg-[#18181d] px-1.5 py-0.5 rounded text-sky-300">{lastDownload.quality}</span>
-                    )}
-                    <span>•</span>
-                    <span className="text-zinc-400">{new Date(lastDownload.date).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
-                    {lastDownload.destFolder && (
-                      <>
-                        <span>•</span>
-                        <span className="text-zinc-500 truncate max-w-[320px]" title={lastDownload.destFolder}>{lastDownload.destFolder}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  if (lastDownload.destFolder) {
-                    invoke("open_folder", { path: lastDownload.destFolder }).catch(() => {
-                      openUrl(`file://${lastDownload.destFolder}`).catch(() => {});
-                    });
-                  }
-                }}
-                className="vp-btn vp-btn-secondary px-3 py-1.5 text-xs shrink-0 ml-2"
-                title="Abrir carpeta de destino"
-              >
-                <Folder size={14} className="text-emerald-400" /> Abrir Carpeta
-              </button>
-            </motion.div>
+            <LastDownloadCard lastDownload={lastDownload} />
           )}
 
           <AnimatePresence>
             {(downloading || downloadError) && (
-              <motion.div
-                initial={{ opacity: 0, y: -12, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                transition={{ duration: 0.18 }}
-                className="flex flex-col gap-2.5 vp-card p-4"
-              >
-                {downloadError ? (
-                  <div className="bg-[#09090b] border border-red-800 rounded-xl overflow-hidden">
-                    <div className="bg-red-950 px-3.5 py-2 flex items-center justify-between border-b border-red-800">
-                      <div className="font-semibold flex items-center gap-2 text-red-300 text-xs md:text-sm">
-                        <AlertCircle size={15} /> Logs de Error
-                      </div>
-                      <button
-                        onClick={() => navigator.clipboard.writeText(downloadError)}
-                        className="vp-btn text-xs bg-red-900 hover:bg-red-800 text-red-100 px-2.5 py-1 border border-red-700"
-                      >
-                        Copiar Logs
-                      </button>
-                    </div>
-                    <div className="p-3 overflow-y-auto max-h-36 font-mono text-xs text-red-300 whitespace-pre-wrap break-all">
-                      {downloadError}
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex justify-between items-end">
-                      <div className="flex flex-col gap-0.5 overflow-hidden pr-4">
-                        <span className="text-xs font-mono text-zinc-400">{stats.status || "Descargando..."}</span>
-                        <span className="font-bold text-sm text-zinc-100 line-clamp-1 truncate">{videoInfo?.title || url}</span>
-                      </div>
-                      <div className="flex flex-col items-end shrink-0">
-                        <span className="text-xl md:text-2xl font-extrabold text-zinc-100 font-mono">
-                          {progress > 0 ? `${progress}%` : '...'}
-                        </span>
-                        {stats.downloaded && stats.size && stats.size !== "0 MB" && stats.size !== "Completado" && (
-                          <span className="text-xs font-mono text-violet-300 font-semibold">
-                            {stats.downloaded} / {stats.size}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="h-2 w-full bg-[#09090b] rounded-full overflow-hidden relative border border-[#27272f]">
-                      {progress === 0 ? (
-                        <motion.div
-                          className={`h-full w-1/3 absolute rounded-full ${platformTheme.progressClass}`}
-                          animate={{ left: ["-30%", "100%"] }}
-                          transition={{ repeat: Infinity, duration: 1.5, ease: "linear" }}
-                        />
-                      ) : (
-                        <motion.div
-                          className={`h-full ${progress === 100 ? 'bg-emerald-500' : platformTheme.progressClass}`}
-                          initial={{ width: 0 }}
-                          animate={{ width: `${progress}%` }}
-                          transition={{ type: "spring", stiffness: 120, damping: 22 }}
-                        />
-                      )}
-                    </div>
-
-                    <div className="flex justify-between items-center text-xs text-zinc-400 font-mono">
-                      <div className="flex gap-4">
-                        <span className="flex items-center gap-1.5">
-                          <HardDrive size={13} className="text-violet-400" />
-                          {stats.downloaded && stats.size && stats.size !== "0 MB" && stats.size !== "Completado"
-                            ? <span className="text-zinc-200 font-semibold">{stats.downloaded} de {stats.size}</span>
-                            : (stats.size !== "0 MB" ? stats.size : "Calculando peso...")}
-                        </span>
-                        <span className="text-emerald-400 font-semibold">{stats.speed}</span>
-                      </div>
-                      <span>ETA: {stats.eta !== "--:--" ? stats.eta : "N/A"}</span>
-                    </div>
-                  </>
-                )}
-              </motion.div>
+              <ActiveDownloadPanel
+                downloading={downloading}
+                downloadError={downloadError}
+                progress={progress}
+                stats={stats}
+                title={videoInfo?.title || url}
+                playlist={playlist}
+                currentItem={currentItem}
+                totalItems={totalItems}
+                currentItemTitle={currentItemTitle}
+                platform={platformTheme}
+                onCancel={handleCancelDownload}
+              />
             )}
           </AnimatePresence>
 
