@@ -164,6 +164,20 @@ async fn update_engines(app: AppHandle) -> Result<(), String> {
 }
 
 static CURRENT_PID: std::sync::Mutex<Option<u32>> = std::sync::Mutex::new(None);
+static DOWNLOAD_CANCELLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+async fn cleanup_temp_dir(temp_dir: &std::path::Path) {
+    if let Ok(mut entries) = tokio::fs::read_dir(temp_dir).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let path = entry.path();
+            if path.is_dir() {
+                let _ = tokio::fs::remove_dir_all(&path).await;
+            } else {
+                let _ = tokio::fs::remove_file(&path).await;
+            }
+        }
+    }
+}
 
 fn kill_active_process() {
     if let Ok(mut lock) = CURRENT_PID.lock() {
@@ -187,6 +201,8 @@ fn kill_active_process() {
 }
 
 fn configure_cmd_environment(cmd: &mut Command) {
+    cmd.env("PYTHONUNBUFFERED", "1");
+    cmd.env("PYTHONIOENCODING", "utf-8");
     #[cfg(target_os = "windows")]
     {
         cmd.creation_flags(0x08000000);
@@ -222,7 +238,15 @@ fn clean_video_title(raw_stem: &str) -> String {
 
 #[tauri::command]
 async fn cancel_download(app: AppHandle) -> Result<(), String> {
+    DOWNLOAD_CANCELLED.store(true, std::sync::atomic::Ordering::SeqCst);
     kill_active_process();
+    if let Ok(data_dir) = app.path().app_local_data_dir() {
+        let temp_dir = data_dir.join("temp");
+        if temp_dir.exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            cleanup_temp_dir(&temp_dir).await;
+        }
+    }
     let _ = app.emit("download-progress", VideoProgress {
         percent: 0.0,
         downloaded: "".to_string(),
@@ -311,18 +335,14 @@ async fn start_download(
     }
 
     // Terminar de inmediato cualquier proceso previo residual para evitar bucles o descargas duplicadas
+    DOWNLOAD_CANCELLED.store(false, std::sync::atomic::Ordering::SeqCst);
     kill_active_process();
 
     let temp_dir = data_dir.join("temp");
     if !temp_dir.exists() {
         let _ = create_dir_all(&temp_dir).await;
     } else {
-        // Limpiar archivos residuales previos en la carpeta temporal
-        if let Ok(mut entries) = tokio::fs::read_dir(&temp_dir).await {
-            while let Ok(Some(entry)) = entries.next_entry().await {
-                let _ = tokio::fs::remove_file(entry.path()).await;
-            }
-        }
+        cleanup_temp_dir(&temp_dir).await;
     }
 
     let is_yt = is_youtube_url(&url);
@@ -356,7 +376,11 @@ async fn start_download(
                .arg("--fragment-retries").arg("10")
                .arg("--no-mtime")
                .arg("--buffer-size").arg("16K")
-               .arg("--newline");
+               .arg("--newline")
+               .arg("--progress-template")
+               .arg("download:VP_PROGRESS|%(progress._percent_str)s|%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|%(progress._total_bytes_estimate_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.playlist_index)s|%(info.n_entries)s|%(info.title)s")
+               .arg("--progress-template")
+               .arg("postprocess:VP_POST|%(progress.status)s");
 
             if ffmpeg_path.exists() {
                 cmd.arg("--ffmpeg-location").arg(&ffmpeg_path);
@@ -436,241 +460,307 @@ async fn start_download(
                 last_err
             });
 
-            let mut reader = BufReader::new(stdout).lines();
-            let mut downloaded_something = false;
-            let mut last_percent = 0.0;
-            let mut last_downloaded = String::new();
-            let mut last_size = String::new();
-            let mut stable_size_val = 0.0f64;
-            let mut stable_size_unit = String::new();
-            let mut playlist_item_status = String::new();
-            let mut current_item_num: Option<String> = None;
-            let mut total_items_num: Option<String> = None;
-            let mut current_video_title: Option<String> = None;
-            let mut last_emit_time = std::time::Instant::now();
+            let app_out = app.clone();
+            let out_task = tokio::spawn(async move {
+                const PROGRESS_THROTTLE_MS: u128 = 220;
+                let mut reader = BufReader::new(stdout).lines();
+                let mut downloaded_something = false;
+                let mut last_percent = 0.0;
+                let mut last_downloaded = String::new();
+                let mut last_size = String::new();
+                let mut stable_size_val = 0.0f64;
+                let mut stable_size_unit = String::new();
+                let mut playlist_item_status = String::new();
+                let mut current_item_num: Option<String> = None;
+                let mut total_items_num: Option<String> = None;
+                let mut current_video_title: Option<String> = None;
+                let mut last_emit_time: Option<std::time::Instant> = None;
+                let mut last_emitted_status = String::new();
 
-            while let Ok(Some(line)) = reader.next_line().await {
-                if line.contains("Downloading item ") || line.contains("Downloading video ") {
-                    if let Some(idx) = line.find("Downloading ") {
-                        let segment = line[idx..].trim();
-                        let clean_seg = segment.replace("Downloading item ", "").replace("Downloading video ", "");
-                        let split_parts: Vec<&str> = clean_seg.split(" of ").collect();
-                        if split_parts.len() == 2 {
-                            current_item_num = Some(split_parts[0].trim().to_string());
-                            total_items_num = Some(split_parts[1].trim().to_string());
-                            playlist_item_status = format!("Elemento {} de {}", split_parts[0].trim(), split_parts[1].trim());
-                        } else if split_parts.len() == 1 {
-                            current_item_num = Some(split_parts[0].trim().to_string());
-                            playlist_item_status = format!("Elemento {}", split_parts[0].trim());
-                        }
+                while let Ok(Some(line)) = reader.next_line().await {
+                    if DOWNLOAD_CANCELLED.load(std::sync::atomic::Ordering::SeqCst) {
+                        break;
                     }
 
-                    // Resetear estadísticas para el nuevo elemento y no arrastrar 100% ni el título del video anterior
-                    last_percent = 0.0;
-                    stable_size_val = 0.0;
-                    stable_size_unit.clear();
-                    last_size.clear();
-                    last_downloaded.clear();
-                    current_video_title = None;
+                    let trimmed = line.trim();
 
-                    if playlist {
-                        let _ = app.emit("download-progress", VideoProgress {
-                            percent: 0.0,
-                            downloaded: "0 MB".to_string(),
-                            size: "Calculando...".to_string(),
-                            speed: "-".to_string(),
-                            eta: "--:--".to_string(),
-                            status: format!("Iniciando {}...", playlist_item_status),
-                            current_item: current_item_num.clone(),
-                            total_items: total_items_num.clone(),
-                            item_title: None,
-                        });
-                    }
-                } else if line.contains("Destination: ") {
-                    if let Some(idx) = line.find("Destination: ") {
-                        let path_str = line[idx + 13..].trim().trim_matches('"');
-                        let path = std::path::Path::new(path_str);
-                        if let Some(file_name) = path.file_stem() {
-                            current_video_title = Some(clean_video_title(&file_name.to_string_lossy()));
-                        }
-                    }
-                } else if line.contains("Merging formats into ") {
-                    if let Some(idx) = line.find("Merging formats into ") {
-                        let path_str = line[idx + 21..].trim().trim_matches('"');
-                        let path = std::path::Path::new(path_str);
-                        if let Some(file_name) = path.file_stem() {
-                            current_video_title = Some(clean_video_title(&file_name.to_string_lossy()));
-                        }
-                    }
-                }
+                    if let Some(payload) = trimmed.strip_prefix("VP_PROGRESS|") {
+                        downloaded_something = true;
+                        let fields: Vec<&str> = payload.splitn(9, '|').collect();
+                        if fields.len() >= 6 {
+                            let clean_na = |s: &str| -> String {
+                                let t = s.trim().replace('~', "");
+                                if t.is_empty() || t == "NA" || t == "N/A" || t == "Unknown" {
+                                    String::new()
+                                } else {
+                                    t
+                                }
+                            };
 
-                let cur_item = if playlist { current_item_num.clone() } else { None };
-                let tot_item = if playlist { total_items_num.clone() } else { None };
+                            let percent_str = clean_na(fields[0]).replace('%', "");
+                            let percent: f64 = percent_str.parse::<f64>().unwrap_or(last_percent).clamp(0.0, 100.0);
+                            let dl_raw = clean_na(fields[1]);
+                            let total_exact = clean_na(fields[2]);
+                            let total_est = clean_na(fields[3]);
+                            let speed = {
+                                let sp = clean_na(fields[4]);
+                                if sp.is_empty() { "-".to_string() } else { sp }
+                            };
+                            let eta = {
+                                let et = clean_na(fields[5]);
+                                if et.is_empty() { "--:--".to_string() } else { et }
+                            };
 
-                if line.starts_with("[download]") && line.contains("%") {
-                    downloaded_something = true;
-                    let parts: Vec<&str> = line.split_whitespace().collect();
-                    let mut percent = 0.0;
-                    let mut raw_size = String::new();
-                    let mut speed = String::new();
-                    let mut eta = String::new();
-
-                    for (i, p) in parts.iter().enumerate() {
-                        let p_clean = p.replace("~", "");
-                        if p_clean.ends_with("%") {
-                            percent = p_clean.replace("%", "").parse().unwrap_or(0.0);
-                        } else if p_clean.contains("/s") {
-                            speed = p_clean;
-                        } else if p_clean == "of" && i + 1 < parts.len() {
-                            let next_val = parts[i + 1].replace("~", "");
-                            if next_val.contains("B") {
-                                raw_size = next_val;
-                            } else if i + 2 < parts.len() {
-                                let second_val = parts[i + 2].replace("~", "");
-                                if second_val.contains("B") {
-                                    raw_size = second_val;
+                            if playlist {
+                                if let Some(idx_raw) = fields.get(6) {
+                                    let idx_clean = clean_na(idx_raw);
+                                    if !idx_clean.is_empty() {
+                                        current_item_num = Some(idx_clean);
+                                    }
+                                }
+                                if let Some(tot_raw) = fields.get(7) {
+                                    let tot_clean = clean_na(tot_raw);
+                                    if !tot_clean.is_empty() {
+                                        total_items_num = Some(tot_clean);
+                                    }
+                                }
+                                if let (Some(c), Some(t)) = (&current_item_num, &total_items_num) {
+                                    playlist_item_status = format!("Elemento {} de {}", c, t);
+                                } else if let Some(c) = &current_item_num {
+                                    playlist_item_status = format!("Elemento {}", c);
                                 }
                             }
-                        } else if p_clean == "ETA" && i + 1 < parts.len() {
-                            eta = parts[i + 1].replace("~", "");
-                        }
-                    }
 
-                    if raw_size.is_empty() {
-                        for p in parts.iter() {
-                            let p_clean = p.replace("~", "");
-                            if (p_clean.ends_with("MiB") || p_clean.ends_with("GiB") || p_clean.ends_with("KiB") || p_clean.ends_with("B")) && !p_clean.contains("/s") && !p_clean.contains("%") {
-                                raw_size = p_clean;
-                                break;
+                            if let Some(title_raw) = fields.get(8) {
+                                let t = title_raw.trim();
+                                if !t.is_empty() && t != "NA" && t != "N/A" {
+                                    current_video_title = Some(t.to_string());
+                                }
+                            }
+
+                            let raw_size = if !total_exact.is_empty() { total_exact } else { total_est };
+                            if !raw_size.is_empty() {
+                                let num_str: String = raw_size.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+                                let unit_str: String = raw_size.chars().skip_while(|c| c.is_ascii_digit() || *c == '.').collect();
+                                if let Ok(new_val) = num_str.parse::<f64>() {
+                                    if new_val > 0.0 && (stable_size_val == 0.0 || (new_val - stable_size_val).abs() / stable_size_val > 0.05 || stable_size_unit != unit_str) {
+                                        stable_size_val = new_val;
+                                        stable_size_unit = unit_str;
+                                    }
+                                }
+                            }
+
+                            let stable_size_str = if stable_size_val > 0.0 {
+                                format!("{:.2}{}", stable_size_val, stable_size_unit)
+                            } else if !raw_size.is_empty() {
+                                raw_size
+                            } else {
+                                last_size.clone()
+                            };
+
+                            let downloaded = if !dl_raw.is_empty() {
+                                dl_raw
+                            } else if stable_size_val > 0.0 && percent > 0.0 {
+                                format!("{:.2}{}", stable_size_val * (percent / 100.0), stable_size_unit)
+                            } else {
+                                last_downloaded.clone()
+                            };
+
+                            last_percent = percent;
+                            if !stable_size_str.is_empty() {
+                                last_size = stable_size_str.clone();
+                            }
+                            if !downloaded.is_empty() {
+                                last_downloaded = downloaded.clone();
+                            }
+
+                            let status_text = if playlist && !playlist_item_status.is_empty() {
+                                format!("Descargando {}...", playlist_item_status)
+                            } else {
+                                "Descargando...".to_string()
+                            };
+
+                            let now = std::time::Instant::now();
+                            let elapsed_ok = last_emit_time.map_or(true, |prev| now.duration_since(prev).as_millis() >= PROGRESS_THROTTLE_MS);
+                            let status_changed = status_text != last_emitted_status;
+
+                            if elapsed_ok || status_changed || percent <= 0.0 || percent >= 100.0 {
+                                last_emit_time = Some(now);
+                                last_emitted_status = status_text.clone();
+                                let _ = app_out.emit("download-progress", VideoProgress {
+                                    percent,
+                                    downloaded,
+                                    size: stable_size_str,
+                                    speed,
+                                    eta,
+                                    status: status_text,
+                                    current_item: if playlist { current_item_num.clone() } else { None },
+                                    total_items: if playlist { total_items_num.clone() } else { None },
+                                    item_title: current_video_title.clone(),
+                                });
                             }
                         }
+                        continue;
                     }
 
-                    // Estabilizar el total para evitar parpadeos visuales
-                    if !raw_size.is_empty() {
-                        let num_str: String = raw_size.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
-                        let unit_str: String = raw_size.chars().skip_while(|c| c.is_ascii_digit() || *c == '.').collect();
-                        if let Ok(new_val) = num_str.parse::<f64>() {
-                            if stable_size_val == 0.0 || (new_val - stable_size_val).abs() / stable_size_val > 0.05 || stable_size_unit != unit_str {
-                                stable_size_val = new_val;
-                                stable_size_unit = unit_str.clone();
+                    if trimmed.starts_with("VP_POST|") {
+                        let status_text = "Fusionando pistas...".to_string();
+                        if status_text != last_emitted_status {
+                            last_emitted_status = status_text.clone();
+                            last_emit_time = Some(std::time::Instant::now());
+                            let _ = app_out.emit("download-progress", VideoProgress {
+                                percent: last_percent,
+                                downloaded: last_downloaded.clone(),
+                                size: last_size.clone(),
+                                speed: "-".to_string(),
+                                eta: "-".to_string(),
+                                status: status_text,
+                                current_item: if playlist { current_item_num.clone() } else { None },
+                                total_items: if playlist { total_items_num.clone() } else { None },
+                                item_title: current_video_title.clone(),
+                            });
+                        }
+                        continue;
+                    }
+
+                    if line.contains("Downloading item ") || line.contains("Downloading video ") {
+                        if let Some(idx) = line.find("Downloading ") {
+                            let segment = line[idx..].trim();
+                            let clean_seg = segment.replace("Downloading item ", "").replace("Downloading video ", "");
+                            let split_parts: Vec<&str> = clean_seg.split(" of ").collect();
+                            if split_parts.len() == 2 {
+                                current_item_num = Some(split_parts[0].trim().to_string());
+                                total_items_num = Some(split_parts[1].trim().to_string());
+                                playlist_item_status = format!("Elemento {} de {}", split_parts[0].trim(), split_parts[1].trim());
+                            } else if split_parts.len() == 1 {
+                                current_item_num = Some(split_parts[0].trim().to_string());
+                                playlist_item_status = format!("Elemento {}", split_parts[0].trim());
                             }
                         }
-                    }
 
-                    let stable_size_str = if stable_size_val > 0.0 {
-                        format!("{:.2}{}", stable_size_val, stable_size_unit)
-                    } else if !raw_size.is_empty() {
-                        raw_size
-                    } else {
-                        last_size.clone()
-                    };
+                        last_percent = 0.0;
+                        stable_size_val = 0.0;
+                        stable_size_unit.clear();
+                        last_size.clear();
+                        last_downloaded.clear();
+                        current_video_title = None;
 
-                    // Calcular descargado en base al total estabilizado
-                    let downloaded = if stable_size_val > 0.0 && percent > 0.0 {
-                        let current_dl = stable_size_val * (percent / 100.0);
-                        format!("{:.2}{}", current_dl, stable_size_unit)
-                    } else {
-                        String::new()
-                    };
-
-                    last_percent = percent;
-                    if !stable_size_str.is_empty() {
-                        last_size = stable_size_str.clone();
-                    }
-                    if !downloaded.is_empty() {
-                        last_downloaded = downloaded.clone();
-                    }
-
-                    let status_text = if playlist && !playlist_item_status.is_empty() {
-                        format!("Descargando {}...", playlist_item_status)
-                    } else {
-                        "Descargando...".to_string()
-                    };
-
-                    // Throttle de eventos para que la UI no sufra jitter ni parpadee
-                    let now = std::time::Instant::now();
-                    if now.duration_since(last_emit_time).as_millis() >= 120 || percent >= 100.0 {
-                        last_emit_time = now;
-                        let _ = app.emit("download-progress", VideoProgress {
-                            percent,
-                            downloaded,
-                            size: stable_size_str,
-                            speed,
-                            eta,
-                            status: status_text,
-                            current_item: cur_item.clone(),
-                            total_items: tot_item.clone(),
-                            item_title: current_video_title.clone(),
-                        });
-                    }
-                } else if line.contains("[merger]") || line.contains("Merging formats") {
-                    let _ = app.emit("download-progress", VideoProgress {
-                        percent: last_percent,
-                        downloaded: last_downloaded.clone(),
-                        size: last_size.clone(),
-                        speed: "-".to_string(),
-                        eta: "-".to_string(),
-                        status: "Fusionando pistas...".to_string(),
-                        current_item: cur_item.clone(),
-                        total_items: tot_item.clone(),
-                        item_title: current_video_title.clone(),
-                    });
-                } else if line.contains("has already been downloaded") {
-                    downloaded_something = true;
-                    if let Some(idx) = line.find("[download] ") {
-                        let rest = &line[idx + 11..];
-                        if let Some(end_idx) = rest.find(" has already been downloaded") {
-                            let path_str = rest[..end_idx].trim().trim_matches('"');
+                        if playlist {
+                            let status_text = format!("Iniciando {}...", playlist_item_status);
+                            last_emitted_status = status_text.clone();
+                            last_emit_time = Some(std::time::Instant::now());
+                            let _ = app_out.emit("download-progress", VideoProgress {
+                                percent: 0.0,
+                                downloaded: "0 MB".to_string(),
+                                size: "Calculando...".to_string(),
+                                speed: "-".to_string(),
+                                eta: "--:--".to_string(),
+                                status: status_text,
+                                current_item: current_item_num.clone(),
+                                total_items: total_items_num.clone(),
+                                item_title: None,
+                            });
+                        }
+                    } else if line.contains("Destination: ") {
+                        if let Some(idx) = line.find("Destination: ") {
+                            let path_str = line[idx + 13..].trim().trim_matches('"');
                             let path = std::path::Path::new(path_str);
                             if let Some(file_name) = path.file_stem() {
                                 current_video_title = Some(clean_video_title(&file_name.to_string_lossy()));
                             }
                         }
+                    } else if line.contains("Merging formats into ") {
+                        if let Some(idx) = line.find("Merging formats into ") {
+                            let path_str = line[idx + 21..].trim().trim_matches('"');
+                            let path = std::path::Path::new(path_str);
+                            if let Some(file_name) = path.file_stem() {
+                                current_video_title = Some(clean_video_title(&file_name.to_string_lossy()));
+                            }
+                        }
+                    } else if line.contains("[merger]") || line.contains("Merging formats") {
+                        let status_text = "Fusionando pistas...".to_string();
+                        if status_text != last_emitted_status {
+                            last_emitted_status = status_text.clone();
+                            last_emit_time = Some(std::time::Instant::now());
+                            let _ = app_out.emit("download-progress", VideoProgress {
+                                percent: last_percent,
+                                downloaded: last_downloaded.clone(),
+                                size: last_size.clone(),
+                                speed: "-".to_string(),
+                                eta: "-".to_string(),
+                                status: status_text,
+                                current_item: if playlist { current_item_num.clone() } else { None },
+                                total_items: if playlist { total_items_num.clone() } else { None },
+                                item_title: current_video_title.clone(),
+                            });
+                        }
+                    } else if line.contains("has already been downloaded") {
+                        downloaded_something = true;
+                        if let Some(idx) = line.find("[download] ") {
+                            let rest = &line[idx + 11..];
+                            if let Some(end_idx) = rest.find(" has already been downloaded") {
+                                let path_str = rest[..end_idx].trim().trim_matches('"');
+                                let path = std::path::Path::new(path_str);
+                                if let Some(file_name) = path.file_stem() {
+                                    current_video_title = Some(clean_video_title(&file_name.to_string_lossy()));
+                                }
+                            }
+                        }
+                        let completed_size = if !last_size.is_empty() { last_size.clone() } else { "Completado".to_string() };
+                        last_emitted_status = "Ya descargado".to_string();
+                        last_emit_time = Some(std::time::Instant::now());
+                        let _ = app_out.emit("download-progress", VideoProgress {
+                            percent: 100.0,
+                            downloaded: completed_size.clone(),
+                            size: completed_size,
+                            speed: "-".to_string(),
+                            eta: "-".to_string(),
+                            status: "Ya descargado".to_string(),
+                            current_item: if playlist { current_item_num.clone() } else { None },
+                            total_items: if playlist { total_items_num.clone() } else { None },
+                            item_title: current_video_title.clone(),
+                        });
+                    } else if line.contains("[ExtractInfo]") || line.contains("Extracting URL") {
+                        let status_text = "Extrayendo metadatos...".to_string();
+                        if status_text != last_emitted_status {
+                            last_emitted_status = status_text.clone();
+                            last_emit_time = Some(std::time::Instant::now());
+                            let _ = app_out.emit("download-progress", VideoProgress {
+                                percent: last_percent,
+                                downloaded: last_downloaded.clone(),
+                                size: last_size.clone(),
+                                speed: "-".to_string(),
+                                eta: "-".to_string(),
+                                status: status_text,
+                                current_item: if playlist { current_item_num.clone() } else { None },
+                                total_items: if playlist { total_items_num.clone() } else { None },
+                                item_title: current_video_title.clone(),
+                            });
+                        }
                     }
-                    let completed_size = if !last_size.is_empty() { last_size.clone() } else { "Completado".to_string() };
-                    let _ = app.emit("download-progress", VideoProgress {
-                        percent: 100.0,
-                        downloaded: completed_size.clone(),
-                        size: completed_size,
-                        speed: "-".to_string(),
-                        eta: "-".to_string(),
-                        status: "Ya descargado".to_string(),
-                        current_item: cur_item.clone(),
-                        total_items: tot_item.clone(),
-                        item_title: current_video_title.clone(),
-                    });
-                } else if line.contains("[ExtractInfo]") || line.contains("Extracting URL") {
-                    let _ = app.emit("download-progress", VideoProgress {
-                        percent: last_percent,
-                        downloaded: last_downloaded.clone(),
-                        size: last_size.clone(),
-                        speed: "-".to_string(),
-                        eta: "-".to_string(),
-                        status: "Extrayendo metadatos...".to_string(),
-                        current_item: cur_item.clone(),
-                        total_items: tot_item.clone(),
-                        item_title: current_video_title.clone(),
-                    });
                 }
-            }
 
-            let status = child.wait().await.map_err(|e| e.to_string())?;
-            let last_error = err_task.await.unwrap_or_default();
+                (downloaded_something, last_size, current_item_num, total_items_num, current_video_title)
+            });
+
+            let (status_res, out_res, err_res) = tokio::join!(child.wait(), out_task, err_task);
+            let status = status_res.map_err(|e| e.to_string())?;
+            let (downloaded_something, last_size, current_item_num, total_items_num, current_video_title) = out_res.unwrap_or((false, String::new(), None, None, None));
+            let last_error = err_res.unwrap_or_default();
 
             if let Ok(mut lock) = CURRENT_PID.lock() {
                 *lock = None;
             }
 
             // Limpiar archivos temporales residuales tras finalizar
-            if let Ok(mut entries) = tokio::fs::read_dir(&temp_dir).await {
-                while let Ok(Some(entry)) = entries.next_entry().await {
-                    let _ = tokio::fs::remove_file(entry.path()).await;
-                }
+            cleanup_temp_dir(&temp_dir).await;
+
+            if DOWNLOAD_CANCELLED.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err("Descarga cancelada por el usuario.".to_string());
             }
 
             if status.success() || (playlist && downloaded_something) {
-                let final_size = if !last_size.is_empty() { last_size.clone() } else { "Completado".to_string() };
+                let final_size = if !last_size.is_empty() { last_size } else { "Completado".to_string() };
                 let _ = app.emit("download-progress", VideoProgress {
                     percent: 100.0,
                     downloaded: final_size.clone(),
@@ -678,9 +768,9 @@ async fn start_download(
                     speed: "-".to_string(),
                     eta: "00:00".to_string(),
                     status: "Completado".to_string(),
-                    current_item: if playlist { current_item_num.clone() } else { None },
-                    total_items: if playlist { total_items_num.clone() } else { None },
-                    item_title: current_video_title.clone(),
+                    current_item: if playlist { current_item_num } else { None },
+                    total_items: if playlist { total_items_num } else { None },
+                    item_title: current_video_title,
                 });
                 Ok(())
             } else {
@@ -697,6 +787,9 @@ async fn start_download(
     match first_attempt {
         Ok(()) => Ok(()),
         Err(err) => {
+            if DOWNLOAD_CANCELLED.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err("Descarga cancelada por el usuario.".to_string());
+            }
             // Si falló el primer intento con cookies (o por bloqueo de base de datos de cookies de Firefox),
             // reintentar automáticamente sin cookies.
             if use_cookies_initial {
@@ -769,6 +862,12 @@ pub fn run() {
             read_clipboard,
             open_folder
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app_handle, event| {
+            if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
+                DOWNLOAD_CANCELLED.store(true, std::sync::atomic::Ordering::SeqCst);
+                kill_active_process();
+            }
+        });
 }
