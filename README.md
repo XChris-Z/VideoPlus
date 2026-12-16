@@ -1,4 +1,4 @@
-# 🚀 Universal Video Downloader
+# 🚀 VideoPlus
 
 ![Tauri](https://img.shields.io/badge/Tauri-v2.0-24C8DB?style=for-the-badge&logo=tauri&logoColor=white)
 ![React](https://img.shields.io/badge/React-18.0-61DAFB?style=for-the-badge&logo=react&logoColor=black)

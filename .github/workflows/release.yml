@@ -39,7 +39,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "VideoPlus ${{ github.ref_name }}"
-          releaseBody: "Nueva actualización de Universal Video Downloader"
+          releaseBody: "Nueva actualización de VideoPlus"
           releaseDraft: false # Ahora las versiones se publicarán automáticamente y no se quedarán como borrador
           prerelease: false
           includeUpdaterJson: true

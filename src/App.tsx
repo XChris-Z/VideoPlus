@@ -753,7 +753,7 @@ function App() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-1">
           <div className="flex flex-col gap-1.5">
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-white uppercase drop-shadow-md">
-              Universal Video Downloader
+              VideoPlus
             </h1>
             <div className="flex flex-wrap items-center gap-2 text-xs md:text-sm text-zinc-400">
               <span>Descarga de</span>
