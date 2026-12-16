@@ -223,6 +223,14 @@ fn is_youtube_url(url: &str) -> bool {
     lower.contains("youtube.com") || lower.contains("youtu.be")
 }
 
+fn is_playlist_url(url: &str) -> bool {
+    let lower = url.to_lowercase();
+    lower.contains("list=")
+        || lower.contains("/playlist")
+        || lower.contains("/sets/")
+        || lower.contains("/albums/")
+}
+
 fn clean_video_title(raw_stem: &str) -> String {
     let mut s = raw_stem.trim().to_string();
     if let Some(dot_idx) = s.rfind('.') {
@@ -253,7 +261,7 @@ async fn cancel_download(app: AppHandle) -> Result<(), String> {
         size: "".to_string(),
         speed: "-".to_string(),
         eta: "--:--".to_string(),
-        status: "Descarga cancelada por el usuario".to_string(),
+        status: "Cancelado".to_string(),
         current_item: None,
         total_items: None,
         item_title: None,
@@ -262,11 +270,12 @@ async fn cancel_download(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn get_video_info(app: AppHandle, url: String, browser: String) -> Result<serde_json::Value, String> {
+async fn get_video_info(app: AppHandle, url: String, browser: String, playlist: Option<bool>) -> Result<serde_json::Value, String> {
     let data_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     let yt_path = data_dir.join("yt-dlp.exe");
 
     let is_yt = is_youtube_url(&url);
+    let treat_as_playlist = playlist.unwrap_or(false) || is_playlist_url(&url);
     let try_with_cookies_first = !is_yt && browser != "none";
 
     let fetch_json = |use_cookies: bool| {
@@ -276,7 +285,13 @@ async fn get_video_info(app: AppHandle, url: String, browser: String) -> Result<
         async move {
             let mut cmd = Command::new(&yt_path_clone);
             configure_cmd_environment(&mut cmd);
-            cmd.arg("-j").arg("--no-playlist");
+            if treat_as_playlist {
+                cmd.arg("--flat-playlist")
+                   .arg("--dump-single-json")
+                   .arg("--ignore-errors");
+            } else {
+                cmd.arg("-j").arg("--no-playlist");
+            }
 
             if use_cookies && browser_clone != "none" {
                 cmd.arg("--cookies-from-browser").arg(&browser_clone);
@@ -434,6 +449,18 @@ async fn start_download(
 
             cmd.arg(&url);
 
+            let _ = app.emit("download-progress", VideoProgress {
+                percent: 0.0,
+                downloaded: "".to_string(),
+                size: "".to_string(),
+                speed: "-".to_string(),
+                eta: "--:--".to_string(),
+                status: "Analizando".to_string(),
+                current_item: None,
+                total_items: None,
+                item_title: None,
+            });
+
             let mut child = cmd.spawn().map_err(|e| e.to_string())?;
             if let Some(pid) = child.id() {
                 if let Ok(mut lock) = CURRENT_PID.lock() {
@@ -497,6 +524,35 @@ async fn start_download(
                                 }
                             };
 
+                            if playlist {
+                                let prev_item = current_item_num.clone();
+                                if let Some(idx_raw) = fields.get(6) {
+                                    let idx_clean = clean_na(idx_raw);
+                                    if !idx_clean.is_empty() {
+                                        if prev_item.as_deref() != Some(idx_clean.as_str()) {
+                                            last_percent = 0.0;
+                                            stable_size_val = 0.0;
+                                            stable_size_unit.clear();
+                                            last_size.clear();
+                                            last_downloaded.clear();
+                                            current_video_title = None;
+                                        }
+                                        current_item_num = Some(idx_clean);
+                                    }
+                                }
+                                if let Some(tot_raw) = fields.get(7) {
+                                    let tot_clean = clean_na(tot_raw);
+                                    if !tot_clean.is_empty() {
+                                        total_items_num = Some(tot_clean);
+                                    }
+                                }
+                                if let (Some(c), Some(t)) = (&current_item_num, &total_items_num) {
+                                    playlist_item_status = format!("Video {} de {}", c, t);
+                                } else if let Some(c) = &current_item_num {
+                                    playlist_item_status = format!("Video {}", c);
+                                }
+                            }
+
                             let percent_str = clean_na(fields[0]).replace('%', "");
                             let percent: f64 = percent_str.parse::<f64>().unwrap_or(last_percent).clamp(0.0, 100.0);
                             let dl_raw = clean_na(fields[1]);
@@ -510,26 +566,6 @@ async fn start_download(
                                 let et = clean_na(fields[5]);
                                 if et.is_empty() { "--:--".to_string() } else { et }
                             };
-
-                            if playlist {
-                                if let Some(idx_raw) = fields.get(6) {
-                                    let idx_clean = clean_na(idx_raw);
-                                    if !idx_clean.is_empty() {
-                                        current_item_num = Some(idx_clean);
-                                    }
-                                }
-                                if let Some(tot_raw) = fields.get(7) {
-                                    let tot_clean = clean_na(tot_raw);
-                                    if !tot_clean.is_empty() {
-                                        total_items_num = Some(tot_clean);
-                                    }
-                                }
-                                if let (Some(c), Some(t)) = (&current_item_num, &total_items_num) {
-                                    playlist_item_status = format!("Elemento {} de {}", c, t);
-                                } else if let Some(c) = &current_item_num {
-                                    playlist_item_status = format!("Elemento {}", c);
-                                }
-                            }
 
                             if let Some(title_raw) = fields.get(8) {
                                 let t = title_raw.trim();
@@ -575,9 +611,9 @@ async fn start_download(
                             }
 
                             let status_text = if playlist && !playlist_item_status.is_empty() {
-                                format!("Descargando {}...", playlist_item_status)
+                                format!("Descargando ({})", playlist_item_status)
                             } else {
-                                "Descargando...".to_string()
+                                "Descargando".to_string()
                             };
 
                             let now = std::time::Instant::now();
@@ -604,7 +640,7 @@ async fn start_download(
                     }
 
                     if trimmed.starts_with("VP_POST|") {
-                        let status_text = "Fusionando pistas...".to_string();
+                        let status_text = "Fusionando con FFmpeg".to_string();
                         if status_text != last_emitted_status {
                             last_emitted_status = status_text.clone();
                             last_emit_time = Some(std::time::Instant::now());
@@ -631,10 +667,10 @@ async fn start_download(
                             if split_parts.len() == 2 {
                                 current_item_num = Some(split_parts[0].trim().to_string());
                                 total_items_num = Some(split_parts[1].trim().to_string());
-                                playlist_item_status = format!("Elemento {} de {}", split_parts[0].trim(), split_parts[1].trim());
+                                playlist_item_status = format!("Video {} de {}", split_parts[0].trim(), split_parts[1].trim());
                             } else if split_parts.len() == 1 {
                                 current_item_num = Some(split_parts[0].trim().to_string());
-                                playlist_item_status = format!("Elemento {}", split_parts[0].trim());
+                                playlist_item_status = format!("Video {}", split_parts[0].trim());
                             }
                         }
 
@@ -646,7 +682,7 @@ async fn start_download(
                         current_video_title = None;
 
                         if playlist {
-                            let status_text = format!("Iniciando {}...", playlist_item_status);
+                            let status_text = format!("Descargando ({})", playlist_item_status);
                             last_emitted_status = status_text.clone();
                             last_emit_time = Some(std::time::Instant::now());
                             let _ = app_out.emit("download-progress", VideoProgress {
@@ -677,8 +713,31 @@ async fn start_download(
                                 current_video_title = Some(clean_video_title(&file_name.to_string_lossy()));
                             }
                         }
-                    } else if line.contains("[merger]") || line.contains("Merging formats") {
-                        let status_text = "Fusionando pistas...".to_string();
+                        let status_text = "Fusionando con FFmpeg".to_string();
+                        if status_text != last_emitted_status {
+                            last_emitted_status = status_text.clone();
+                            last_emit_time = Some(std::time::Instant::now());
+                            let _ = app_out.emit("download-progress", VideoProgress {
+                                percent: last_percent,
+                                downloaded: last_downloaded.clone(),
+                                size: last_size.clone(),
+                                speed: "-".to_string(),
+                                eta: "-".to_string(),
+                                status: status_text,
+                                current_item: if playlist { current_item_num.clone() } else { None },
+                                total_items: if playlist { total_items_num.clone() } else { None },
+                                item_title: current_video_title.clone(),
+                            });
+                        }
+                    } else if line.contains("[Merger]")
+                        || line.contains("[merger]")
+                        || line.contains("Merging formats")
+                        || line.contains("[ExtractAudio]")
+                        || line.contains("[Fixup")
+                        || line.contains("[VideoConvertor]")
+                        || line.contains("[ffmpeg]")
+                    {
+                        let status_text = "Fusionando con FFmpeg".to_string();
                         if status_text != last_emitted_status {
                             last_emitted_status = status_text.clone();
                             last_emit_time = Some(std::time::Instant::now());
@@ -720,8 +779,13 @@ async fn start_download(
                             total_items: if playlist { total_items_num.clone() } else { None },
                             item_title: current_video_title.clone(),
                         });
-                    } else if line.contains("[ExtractInfo]") || line.contains("Extracting URL") {
-                        let status_text = "Extrayendo metadatos...".to_string();
+                    } else if line.contains("[ExtractInfo]")
+                        || line.contains("Extracting URL")
+                        || line.contains("[youtube:tab]")
+                        || line.contains("Downloading webpage")
+                        || line.contains("Downloading m3u8")
+                    {
+                        let status_text = "Analizando".to_string();
                         if status_text != last_emitted_status {
                             last_emitted_status = status_text.clone();
                             last_emit_time = Some(std::time::Instant::now());

@@ -297,18 +297,29 @@ function App() {
     await invoke("save_history", { historyJson: "[]" });
   };
 
-  const fetchVideoInfo = async (targetUrl: string, targetBrowser: string) => {
+  const fetchVideoInfo = async (targetUrl: string, targetBrowser: string, isPlaylistMode: boolean = playlist) => {
     if (!targetUrl || !targetUrl.startsWith("http")) return;
     setLoadingInfo(true);
     setVideoInfo(null);
     setInfoError("");
     try {
-      const info: any = await invoke("get_video_info", { url: targetUrl, browser: targetBrowser });
+      const info: any = await invoke("get_video_info", {
+        url: targetUrl,
+        browser: targetBrowser,
+        playlist: isPlaylistMode,
+      });
+      const isPlaylistInfo = info._type === "playlist" || Array.isArray(info.entries);
+      const playlistCount = info.playlist_count ?? (Array.isArray(info.entries) ? info.entries.length : 0);
+      const resolvedThumb =
+        info.thumbnail ||
+        info.thumbnails?.[info.thumbnails?.length - 1]?.url ||
+        info.entries?.[0]?.thumbnails?.[0]?.url ||
+        "";
       setVideoInfo({
-        title: info.title || "Video Desconocido",
-        uploader: info.uploader || info.extractor_key || "Canal Desconocido",
-        thumbnail: info.thumbnail || "",
-        duration: info.duration_string || "--:--"
+        title: info.title || (isPlaylistInfo ? "Playlist" : "Video Desconocido"),
+        uploader: info.uploader || info.channel || info.extractor_key || (isPlaylistInfo ? "Playlist" : "Canal Desconocido"),
+        thumbnail: resolvedThumb,
+        duration: isPlaylistInfo ? `${playlistCount} videos` : (info.duration_string || "--:--")
       });
     } catch (error: any) {
       console.error("Error fetching video info", error);
