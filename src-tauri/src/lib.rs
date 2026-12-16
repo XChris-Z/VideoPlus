@@ -203,6 +203,7 @@ fn kill_active_process() {
 fn configure_cmd_environment(cmd: &mut Command) {
     cmd.env("PYTHONUNBUFFERED", "1");
     cmd.env("PYTHONIOENCODING", "utf-8");
+    cmd.env("PYTHONUTF8", "1");
     #[cfg(target_os = "windows")]
     {
         cmd.creation_flags(0x08000000);
@@ -393,6 +394,9 @@ async fn start_download(
             } else {
                 clean_dest.to_string()
             };
+            if !dest_arg.is_empty() && !std::path::Path::new(&dest_arg).exists() {
+                let _ = create_dir_all(&dest_arg).await;
+            }
             cmd.arg("-P").arg(format!("home:{}", dest_arg));
             cmd.arg("-P").arg(format!("temp:{}", temp_dir.display()));
             cmd.arg("--no-keep-fragments");
@@ -889,12 +893,25 @@ async fn start_download(
 #[tauri::command]
 async fn get_history(app: AppHandle) -> Result<String, String> {
     let data_dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    if !data_dir.exists() {
+        let _ = tokio::fs::create_dir_all(&data_dir).await;
+    }
     let history_file = data_dir.join("history.json");
     if history_file.exists() {
-        tokio::fs::read_to_string(history_file).await.map_err(|e| e.to_string())
-    } else {
-        Ok("[]".to_string())
+        match tokio::fs::read_to_string(&history_file).await {
+            Ok(content) if !content.trim().is_empty() => {
+                if serde_json::from_str::<serde_json::Value>(&content)
+                    .map(|v| v.is_array())
+                    .unwrap_or(false)
+                {
+                    return Ok(content);
+                }
+            }
+            _ => {}
+        }
     }
+    let _ = tokio::fs::write(&history_file, "[]").await;
+    Ok("[]".to_string())
 }
 
 #[tauri::command]
