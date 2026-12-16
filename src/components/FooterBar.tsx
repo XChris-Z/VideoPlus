@@ -21,7 +21,7 @@ export function FooterBar({ engineStatus, onOpenWhatsNew }: FooterBarProps) {
     : "bg-amber-500";
 
   return (
-    <footer className="h-9 bg-[#09090B] border-t border-[#22222A] flex items-center justify-between px-4 text-xs shrink-0">
+    <footer className="h-[34px] bg-[#121216] border-t border-[#22222A] flex items-center justify-between px-4 text-xs shrink-0">
       <div className="flex items-center gap-2 min-w-0">
         <span className={`w-2 h-2 rounded-full shrink-0 ${dotColorClass}`} />
         <span className="text-[#A1A1AA] font-mono truncate">{engineStatus}</span>
@@ -31,7 +31,7 @@ export function FooterBar({ engineStatus, onOpenWhatsNew }: FooterBarProps) {
         <button
           type="button"
           onClick={onOpenWhatsNew}
-          className="font-mono text-[#E4E4E7] bg-[#18181F] hover:bg-[#20202A] border border-[#272732] hover:border-[#8B2CF5] px-2 py-0.5 rounded text-[11px] transition-colors cursor-pointer"
+          className="font-mono text-[#E4E4E7] bg-[#18181F] hover:bg-[#21212B] border border-[#272732] hover:border-[#8B2CF5] px-2 py-0.5 rounded text-[11px] transition-colors cursor-pointer"
           title="Ver novedades de esta versión"
         >
           v{APP_VERSION}

@@ -4,6 +4,7 @@
   --vp-bg: #09090b;
   --vp-surface: #121216;
   --vp-surface-2: #18181f;
+  --vp-surface-2-hover: #21212b;
   --vp-input-bg: #0c0c0f;
   --vp-border: #22222a;
   --vp-border-input: #272732;
@@ -11,8 +12,10 @@
   --vp-text: #ffffff;
   --vp-text-body: #e4e4e7;
   --vp-text-muted: #a1a1aa;
+  --vp-text-dim: #71717a;
   --vp-accent: #8b2cf5;
   --vp-accent-hover: #9d4bff;
+  --vp-accent-active: #7620d9;
   --vp-accent-soft: #a855f7;
   --vp-accent-bg: #1e1033;
   --vp-success: #10b981;
@@ -90,7 +93,7 @@ body {
 }
 
 .vp-btn-secondary:hover:not(:disabled) {
-  background-color: #20202a;
+  background-color: var(--vp-surface-2-hover);
   border-color: var(--vp-border-hover);
 }
 
@@ -103,6 +106,11 @@ body {
 .vp-btn-primary:hover:not(:disabled) {
   background-color: var(--vp-accent-hover);
   border-color: var(--vp-accent-hover);
+}
+
+.vp-btn-primary:active:not(:disabled) {
+  background-color: var(--vp-accent-active);
+  border-color: var(--vp-accent-active);
 }
 
 /* Scrollbar sutil */

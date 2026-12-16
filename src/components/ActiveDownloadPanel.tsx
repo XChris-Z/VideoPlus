@@ -1,9 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { motion } from "framer-motion";
-import { AlertCircle, CheckCircle2, Folder, HardDrive, ListVideo, Terminal, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Folder, HardDrive, ListVideo, X } from "lucide-react";
 import { DownloadHistoryItem, DownloadStats } from "../types";
-import { PlatformTheme } from "../utils/platform";
 
 interface ActiveDownloadPanelProps {
   downloading: boolean;
@@ -15,7 +14,6 @@ interface ActiveDownloadPanelProps {
   currentItem: string | null;
   totalItems: string | null;
   currentItemTitle: string | null;
-  platform: PlatformTheme;
   lastDownload: DownloadHistoryItem | null;
   onCancel: () => void;
 }
@@ -62,7 +60,6 @@ export function ActiveDownloadPanel({
   currentItem,
   totalItems,
   currentItemTitle,
-  platform,
   lastDownload,
   onCancel,
 }: ActiveDownloadPanelProps) {
@@ -76,12 +73,18 @@ export function ActiveDownloadPanel({
       ? stats.size
       : "Calculando...";
 
+  const isCompleted =
+    !downloading &&
+    !downloadError &&
+    (stats.status === "Completado" || stats.status === "Ya descargado");
+
+  // ESTADO ERROR
   if (downloadError) {
     return (
-      <section className="vp-card p-3.5 flex flex-col gap-2 bg-[#261013] border-[#7F1D1D]">
-        <div className="flex items-center justify-between border-b border-[#7F1D1D] pb-2">
+      <section className="flex-[0.75] min-h-[165px] rounded-[14px] border border-[#7F1D1D] bg-[#261013] px-4 py-3.5 flex flex-col gap-2.5">
+        <div className="flex items-center justify-between border-b border-[#7F1D1D] pb-2 shrink-0">
           <div className="font-semibold flex items-center gap-2 text-[#EF4444] text-xs">
-            <AlertCircle size={15} /> Logs de Error
+            <AlertCircle size={15} /> Error en la descarga
           </div>
           <button
             onClick={() => navigator.clipboard.writeText(downloadError)}
@@ -90,16 +93,17 @@ export function ActiveDownloadPanel({
             Copiar Logs
           </button>
         </div>
-        <div className="p-2.5 bg-[#0C0C0F] border border-[#7F1D1D] rounded-lg overflow-y-auto max-h-32 font-mono text-[11px] text-[#FCA5A5] whitespace-pre-wrap break-all select-text">
+        <div className="flex-1 min-h-0 p-2.5 bg-[#0C0C0F] border border-[#7F1D1D] rounded-lg overflow-y-auto font-mono text-[11px] text-[#FCA5A5] whitespace-pre-wrap break-all select-text">
           {downloadError}
         </div>
       </section>
     );
   }
 
+  // ESTADO DESCARGANDO
   if (downloading) {
     return (
-      <section className="vp-card p-3.5 flex flex-col gap-2.5">
+      <section className="flex-[0.75] min-h-[165px] vp-card px-4 py-3.5 flex flex-col justify-between gap-2.5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-1 min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -121,7 +125,7 @@ export function ActiveDownloadPanel({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <span className="text-lg font-extrabold text-white font-mono tabular-nums leading-none">
+            <span className="text-xl font-extrabold text-white font-mono tabular-nums leading-none">
               {progress > 0 ? `${progress.toFixed(1)}%` : "0.0%"}
             </span>
             <button
@@ -134,17 +138,17 @@ export function ActiveDownloadPanel({
           </div>
         </div>
 
-        <div className="h-2 w-full bg-[#0C0C0F] rounded-full overflow-hidden relative border border-[#272732]">
+        <div className="h-2.5 w-full bg-[#0C0C0F] rounded-full overflow-hidden relative border border-[#272732]">
           {progress === 0 ? (
             <motion.div
-              className={`h-full w-1/3 absolute rounded-full ${platform.progressClass}`}
+              className="h-full w-1/3 absolute rounded-full bg-[#8B2CF5]"
               animate={{ left: ["-30%", "100%"] }}
               transition={{ repeat: Infinity, duration: 1.4, ease: "linear" }}
             />
           ) : (
             <div
               className={`h-full transition-all duration-200 ${
-                progress >= 100 ? "bg-[#10B981]" : platform.progressClass
+                progress >= 100 ? "bg-[#10B981]" : "bg-[#8B2CF5]"
               }`}
               style={{ width: `${Math.min(100, progress)}%` }}
             />
@@ -167,33 +171,82 @@ export function ActiveDownloadPanel({
     );
   }
 
+  // ESTADO COMPLETADO
+  if (isCompleted && lastDownload) {
+    return (
+      <section className="flex-[0.75] min-h-[165px] rounded-[14px] border border-[#164E3B] bg-[#0D261F] px-4 py-3.5 flex flex-col justify-between gap-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-[#10B981]" />
+            <span className="text-xs font-bold text-[#10B981] uppercase tracking-wider">
+              Descarga Completada
+            </span>
+          </div>
+          {lastDownload.size && lastDownload.size !== "0 MB" && lastDownload.size !== "Completado" && (
+            <span className="text-[11px] font-mono bg-[#0C0C0F] text-[#E4E4E7] border border-[#164E3B] px-2 py-0.5 rounded-md tabular-nums">
+              {lastDownload.size}
+            </span>
+          )}
+        </div>
+
+        <div className="bg-[#0C0C0F] border border-[#164E3B] rounded-[10px] p-2.5 min-w-0">
+          <p className="text-xs font-semibold text-white truncate" title={lastDownload.title}>
+            {lastDownload.title}
+          </p>
+          <p className="text-[10px] font-mono text-[#A1A1AA] truncate mt-0.5" title={lastDownload.url}>
+            {lastDownload.format?.toUpperCase()} • {lastDownload.quality} • {lastDownload.url}
+          </p>
+        </div>
+
+        <button
+          onClick={() => {
+            if (lastDownload.destFolder) {
+              invoke("open_folder", { path: lastDownload.destFolder }).catch(() => {
+                openUrl(`file://${lastDownload.destFolder}`).catch(() => {});
+              });
+            }
+          }}
+          className="vp-btn bg-[#10B981] hover:bg-[#059669] text-[#09090B] font-bold py-2 text-xs w-full border border-[#10B981]"
+        >
+          <Folder size={14} /> Abrir carpeta de destino
+        </button>
+      </section>
+    );
+  }
+
+  // ESTADO EN ESPERA (SIEMPRE VISIBLE)
   return (
-    <section className="vp-card p-3.5 flex flex-col justify-between gap-2.5">
+    <section className="flex-[0.75] min-h-[165px] vp-card px-4 py-3.5 flex flex-col justify-between gap-2.5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Terminal size={14} className="text-[#A855F7]" />
-          <span className="text-[11px] font-bold text-[#A1A1AA] uppercase tracking-wider">
-            Telemetría del Motor
-          </span>
+          <span className="w-2 h-2 rounded-full bg-[#10B981]" />
+          <span className="text-xs font-semibold text-white">Motor listo</span>
         </div>
         <span className="text-[11px] font-mono bg-[#0D261F] text-[#10B981] border border-[#164E3B] px-2 py-0.5 rounded-md font-semibold">
-          Motor listo · yt-dlp + FFmpeg
+          yt-dlp + FFmpeg
         </span>
       </div>
 
+      <div className="grid grid-cols-3 gap-2">
+        <div className="bg-[#0C0C0F] border border-[#272732] rounded-[10px] p-2 flex flex-col gap-0.5">
+          <span className="text-[10px] font-bold text-[#A1A1AA] uppercase tracking-wider">VELOCIDAD</span>
+          <span className="text-xs font-mono font-bold text-[#E4E4E7] tabular-nums">0.0 MB/s</span>
+        </div>
+        <div className="bg-[#0C0C0F] border border-[#272732] rounded-[10px] p-2 flex flex-col gap-0.5">
+          <span className="text-[10px] font-bold text-[#A1A1AA] uppercase tracking-wider">PROGRESO</span>
+          <span className="text-xs font-mono font-bold text-[#E4E4E7] tabular-nums">0%</span>
+        </div>
+        <div className="bg-[#0C0C0F] border border-[#272732] rounded-[10px] p-2 flex flex-col gap-0.5">
+          <span className="text-[10px] font-bold text-[#A1A1AA] uppercase tracking-wider">ETA</span>
+          <span className="text-xs font-mono font-bold text-[#E4E4E7] tabular-nums">--:--</span>
+        </div>
+      </div>
+
       {lastDownload ? (
-        <div className="flex items-center justify-between gap-2.5 bg-[#0C0C0F] border border-[#272732] rounded-xl p-2.5 min-w-0">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <CheckCircle2 size={16} className="text-[#10B981] shrink-0" />
-            <div className="flex flex-col min-w-0 flex-1">
-              <span className="text-xs font-semibold text-white truncate" title={lastDownload.title}>
-                {lastDownload.title}
-              </span>
-              <span className="text-[10px] font-mono text-[#A1A1AA] truncate" title={lastDownload.url}>
-                {lastDownload.format?.toUpperCase()} • {lastDownload.quality} • {lastDownload.url}
-              </span>
-            </div>
-          </div>
+        <div className="flex items-center justify-between gap-2 bg-[#0C0C0F] border border-[#272732] rounded-[10px] px-2.5 py-1.5 min-w-0">
+          <span className="text-[11px] text-[#A1A1AA] truncate" title={lastDownload.title}>
+            Último: <strong className="text-[#E4E4E7] font-medium">{lastDownload.title}</strong>
+          </span>
           <button
             onClick={() => {
               if (lastDownload.destFolder) {
@@ -202,15 +255,15 @@ export function ActiveDownloadPanel({
                 });
               }
             }}
-            className="vp-btn vp-btn-secondary px-2.5 py-1 text-[11px] shrink-0"
-            title="Abrir carpeta de destino"
+            className="text-[11px] text-[#A855F7] hover:text-white font-semibold shrink-0 flex items-center gap-1 cursor-pointer"
+            title="Abrir carpeta del último archivo"
           >
-            <Folder size={12} className="text-[#10B981]" /> Abrir
+            <Folder size={12} /> Abrir
           </button>
         </div>
       ) : (
-        <div className="bg-[#0C0C0F] border border-[#272732] rounded-xl p-2.5 text-xs text-[#A1A1AA] font-mono">
-          En espera de descarga · Aislamiento Temp + 4 hilos activos.
+        <div className="text-[11px] text-[#71717A] font-mono">
+          Listo para analizar y descargar enlaces.
         </div>
       )}
     </section>
