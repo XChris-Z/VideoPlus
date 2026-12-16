@@ -245,6 +245,12 @@ fn clean_video_title(raw_stem: &str) -> String {
 }
 
 #[tauri::command]
+fn stop_child_processes() {
+    DOWNLOAD_CANCELLED.store(true, std::sync::atomic::Ordering::SeqCst);
+    kill_active_process();
+}
+
+#[tauri::command]
 async fn cancel_download(app: AppHandle) -> Result<(), String> {
     DOWNLOAD_CANCELLED.store(true, std::sync::atomic::Ordering::SeqCst);
     kill_active_process();
@@ -924,7 +930,8 @@ pub fn run() {
             save_history,
             get_engine_versions,
             read_clipboard,
-            open_folder
+            open_folder,
+            stop_child_processes
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
